@@ -1404,8 +1404,8 @@ const messages_pool = [
 const greylist = ['dump','moon','rug'];
 const blacklist = ['bitches'];
 
-// Channel mods — their names appear blue in chat
-const modNames = new Set(['GreenArrows','OptionsQueen','MarketWatcher']);
+// Channel mods — keyed by channelId (populated after allMessages is built)
+const modChannels = new Map(); // channelId → displayName
 
 // ---- YouTube server (local Python server for write operations) ----
 const SERVER_URL = 'http://localhost:47821'; // must be running youtube_server.py
@@ -1514,9 +1514,10 @@ allMessages[5].text = 'bears eat bitches like you for breakfast lmao';
 allMessages[18].acctAge = 3;
 allMessages[22].acctAge = 8;
 // Seed guaranteed @mention messages and context for the mentioned-users demo
-allMessages.unshift({ id: makeId(), name: 'BullishBob', avatarUrl: avatarUrl('BullishBob'), text: 'VWAP reclaim confirmed, I am in long. @TradeMaster99 called this setup perfectly earlier.', acctAge: 400, status: 'normal', timeoutEnd: null, isBot: false, channelId: 'UCbullishbob0001', ts: now - 5*60000 });
-allMessages.unshift({ id: makeId(), name: 'GreenArrows', avatarUrl: avatarUrl('GreenArrows'), text: 'hard disagree with @TradeMaster99 — volume was too thin for a real breakout, could easily fade back', acctAge: 210, status: 'normal', timeoutEnd: null, isBot: false, channelId: 'UCgreenarrows001', ts: now - 4*60000 });
-allMessages.unshift({ id: makeId(), name: 'VIXtrader', avatarUrl: avatarUrl('VIXtrader'), text: '@TradeMaster99 @BullishBob what do you two think about the FOMC reaction play this week?', acctAge: 650, status: 'normal', timeoutEnd: null, isBot: false, channelId: 'UCvixtrader00001', ts: now - 3*60000 });
+// channelIds below match names.indexOf() so each person has one consistent channelId
+allMessages.unshift({ id: makeId(), name: 'BullishBob', avatarUrl: avatarUrl('BullishBob'), text: 'VWAP reclaim confirmed, I am in long. @TradeMaster99 called this setup perfectly earlier.', acctAge: 400, status: 'normal', timeoutEnd: null, isBot: false, channelId: 'UC0000000000000000000004', ts: now - 5*60000 });
+allMessages.unshift({ id: makeId(), name: 'GreenArrows', avatarUrl: avatarUrl('GreenArrows'), text: 'hard disagree with @TradeMaster99 — volume was too thin for a real breakout, could easily fade back', acctAge: 210, status: 'normal', timeoutEnd: null, isBot: false, channelId: 'UC0000000000000000000003', ts: now - 4*60000 });
+allMessages.unshift({ id: makeId(), name: 'VIXtrader', avatarUrl: avatarUrl('VIXtrader'), text: '@TradeMaster99 @BullishBob what do you two think about the FOMC reaction play this week?', acctAge: 650, status: 'normal', timeoutEnd: null, isBot: false, channelId: 'UC0000000000000000000011', ts: now - 3*60000 });
 
 const SIXTY_DAYS_MS = 60 * 24 * 60 * 60 * 1000;
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
@@ -1527,34 +1528,41 @@ allMessages.unshift({ id: makeId(), name: 'FloodBot', avatarUrl: avatarUrl('Floo
 allMessages.unshift({ id: makeId(), name: 'FloodBot', avatarUrl: avatarUrl('FloodBot'), text: 'LFG!! MOON!! buy buy buy BUY NOW 🚀🚀🚀', acctAge: 2, status: 'timed_out', timeoutEnd: _fbTs + 10*60000, isBot: false, channelId: 'UCfloodbot0001', ts: _fbTs });
 
 const modLog = [
-  { name: 'CryptoKing', action: 'Unbanned', reason: 'Appeal Approved', by: 'Drew', time: 'Nov 19, 2026 2:15 PM', date: 'Nov 19, 2026', channelId: 'UCTEST1', msg: '', isStrike: false, loggedAt: now - 2*60*60*1000, vodUrl: null, vodTime: null, notes: 'Appeal submitted Nov 15. Channel: youtube.com/@cryptoking. Email: cryptoking@gmail.com. Statement: "I was banned after posting a ticker symbol during the stream. I understand it may have looked like spam but I was just responding to another viewer\'s question about what I was trading. I\'ve been a member of this community for over 2 years and genuinely enjoy the daily streams. I would never intentionally spam or disrupt the chat." — No prior bans; pattern was spam not abuse. Approved on review.' },
-  { name: 'CryptoKing', action: 'Timeout 10min', reason: 'Blacklisted language', by: 'Sarah', time: 'Nov 18, 2026 3:30 PM', date: 'Nov 18, 2026', channelId: 'UCTEST1', msg: 'You guys are idiots buying this trash at the top', isStrike: true, strikeIssuedAt: now - 30*60*1000, blacklistWord: 'idiots', loggedAt: now - 30*60*1000, vodUrl: null, vodTime: null },
-  { name: 'CryptoKing', action: 'Delete', reason: 'Spam', by: 'Drew', time: 'Nov 17, 2026 2:05 PM', date: 'Nov 17, 2026', channelId: 'UCTEST1', msg: 'Bears always win trust me DUMP incoming', isStrike: true, strikeIssuedAt: now - 2*60*60*1000, loggedAt: now - 26*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_nov17&t=5045s', vodTime: '1:24:05' },
-  { name: 'CryptoKing', action: 'Timeout 10min', reason: 'Spam', by: 'Drew', time: 'Nov 17, 2026 1:40 PM', date: 'Nov 17, 2026', channelId: 'UCTEST1', msg: 'DUMP DUMP DUMP trust me bro', loggedAt: now - 27*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_nov17&t=4800s', vodTime: '1:20:00' },
-  { name: 'CryptoKing', action: 'Timeout 5min', reason: 'Competitor Promotion', by: 'Sarah', time: 'Nov 14, 2026 9:22 AM', date: 'Nov 14, 2026', channelId: 'UCTEST1', msg: 'moon moon moon moon when moon', notes: 'Third time this week spamming this. Worth watching — may be building to a ban.', isStrike: true, strikeIssuedAt: now - 3*24*60*60*1000, loggedAt: now - 4*24*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_nov14&t=1342s', vodTime: '22:22' },
-  { name: 'CryptoKing', action: 'Timeout 30min', reason: 'Spam', by: 'Drew', time: 'Sep 10, 2026 11:48 AM', date: 'Sep 10, 2026', channelId: 'UCTEST1', msg: 'check out our better signals at CryptoAlerts.io', isStrike: true, strikeIssuedAt: now - 70*24*60*60*1000, loggedAt: now - 70*24*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_sep10&t=4128s', vodTime: '1:08:48' },
+  { name: 'CryptoKing', action: 'Unbanned', reason: 'Appeal Approved', by: 'Drew', time: 'Nov 19, 2026 2:15 PM', date: 'Nov 19, 2026', channelId: 'UC0000000000000000000005', msg: '', isStrike: false, loggedAt: now - 2*60*60*1000, vodUrl: null, vodTime: null, notes: 'Appeal submitted Nov 15. Channel: youtube.com/@cryptoking. Email: cryptoking@gmail.com. Statement: "I was banned after posting a ticker symbol during the stream. I understand it may have looked like spam but I was just responding to another viewer\'s question about what I was trading. I\'ve been a member of this community for over 2 years and genuinely enjoy the daily streams. I would never intentionally spam or disrupt the chat." — No prior bans; pattern was spam not abuse. Approved on review.' },
+  { name: 'CryptoKing', action: 'Timeout 10min', reason: 'Blacklisted language', by: 'Sarah', time: 'Nov 18, 2026 3:30 PM', date: 'Nov 18, 2026', channelId: 'UC0000000000000000000005', msg: 'You guys are idiots buying this trash at the top', isStrike: true, strikeIssuedAt: now - 30*60*1000, blacklistWord: 'idiots', loggedAt: now - 30*60*1000, vodUrl: null, vodTime: null },
+  { name: 'CryptoKing', action: 'Delete', reason: 'Spam', by: 'Drew', time: 'Nov 17, 2026 2:05 PM', date: 'Nov 17, 2026', channelId: 'UC0000000000000000000005', msg: 'Bears always win trust me DUMP incoming', isStrike: true, strikeIssuedAt: now - 2*60*60*1000, loggedAt: now - 26*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_nov17&t=5045s', vodTime: '1:24:05' },
+  { name: 'CryptoKing', action: 'Timeout 10min', reason: 'Spam', by: 'Drew', time: 'Nov 17, 2026 1:40 PM', date: 'Nov 17, 2026', channelId: 'UC0000000000000000000005', msg: 'DUMP DUMP DUMP trust me bro', loggedAt: now - 27*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_nov17&t=4800s', vodTime: '1:20:00' },
+  { name: 'CryptoKing', action: 'Timeout 5min', reason: 'Competitor Promotion', by: 'Sarah', time: 'Nov 14, 2026 9:22 AM', date: 'Nov 14, 2026', channelId: 'UC0000000000000000000005', msg: 'moon moon moon moon when moon', notes: 'Third time this week spamming this. Worth watching — may be building to a ban.', isStrike: true, strikeIssuedAt: now - 3*24*60*60*1000, loggedAt: now - 4*24*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_nov14&t=1342s', vodTime: '22:22' },
+  { name: 'CryptoKing', action: 'Timeout 30min', reason: 'Spam', by: 'Drew', time: 'Sep 10, 2026 11:48 AM', date: 'Sep 10, 2026', channelId: 'UC0000000000000000000005', msg: 'check out our better signals at CryptoAlerts.io', isStrike: true, strikeIssuedAt: now - 70*24*60*60*1000, loggedAt: now - 70*24*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_sep10&t=4128s', vodTime: '1:08:48' },
   { name: 'AngryBear99', action: 'Banned', reason: 'Hate Speech / Blacklisted Language', by: 'Sarah', time: 'Nov 20, 2026 10:30 AM', date: 'Nov 20, 2026', channelId: 'UCTEST9', msg: 'bears eat bitches like you for breakfast lmao', blacklistWord: 'bitches', loggedAt: now - 15*60*1000, vodUrl: null, vodTime: null },
-  { name: 'RedArrows', action: 'Banned', reason: 'Hate Speech', by: 'Sarah', time: 'Nov 16, 2026 1:42 PM', date: 'Nov 16, 2026', channelId: 'UCTEST2', msg: '[removed]', loggedAt: now - 2*24*60*60*1000, vodUrl: null, vodTime: null },
-  { name: 'DayTrader_X', action: 'Timeout 5min', reason: 'Spam', by: 'Mike', time: 'Nov 15, 2026 10:11 AM', date: 'Nov 15, 2026', channelId: 'UCTEST3', msg: 'LFG LFG LFG LFG LFG', loggedAt: now - 3*24*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_nov15&t=611s', vodTime: '10:11' },
-  { name: 'DayTrader_X', action: 'Delete', reason: 'Competitor Promotion', by: 'Drew', time: 'Nov 12, 2026 2:30 PM', date: 'Nov 12, 2026', channelId: 'UCTEST3', msg: 'better stream over at TradersTV', loggedAt: now - 6*24*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_nov12&t=870s', vodTime: '14:30' },
+  { name: 'RedArrows', action: 'Banned', reason: 'Hate Speech', by: 'Sarah', time: 'Nov 16, 2026 1:42 PM', date: 'Nov 16, 2026', channelId: 'UC0000000000000000000009', msg: '[removed]', loggedAt: now - 2*24*60*60*1000, vodUrl: null, vodTime: null },
+  { name: 'DayTrader_X', action: 'Timeout 5min', reason: 'Spam', by: 'Mike', time: 'Nov 15, 2026 10:11 AM', date: 'Nov 15, 2026', channelId: 'UC0000000000000000000006', msg: 'LFG LFG LFG LFG LFG', loggedAt: now - 3*24*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_nov15&t=611s', vodTime: '10:11' },
+  { name: 'DayTrader_X', action: 'Delete', reason: 'Competitor Promotion', by: 'Drew', time: 'Nov 12, 2026 2:30 PM', date: 'Nov 12, 2026', channelId: 'UC0000000000000000000006', msg: 'better stream over at TradersTV', loggedAt: now - 6*24*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_nov12&t=870s', vodTime: '14:30' },
 ];
 
-// Helper: get active strike count for a name
-function activeStrikes(name) {
-  return modLog.filter(e => e.name === name && e.isStrike && (now - e.strikeIssuedAt) < SIXTY_DAYS_MS).length;
+// Populate modChannels from seed mod names (runs once after allMessages is built)
+['GreenArrows','OptionsQueen','MarketWatcher'].forEach(seedName => {
+  const m = allMessages.find(msg => msg.name === seedName);
+  if (m) modChannels.set(m.channelId, m.name);
+});
+
+// Helper: get active strike count for a channelId
+function activeStrikes(channelId) {
+  return modLog.filter(e => e.channelId === channelId && e.isStrike && (now - e.strikeIssuedAt) < SIXTY_DAYS_MS).length;
 }
-function allStrikes(name) {
-  return modLog.filter(e => e.name === name && e.isStrike);
+function allStrikes(channelId) {
+  return modLog.filter(e => e.channelId === channelId && e.isStrike);
 }
 
 const hofItems = [
-  { name: 'TradeMaster99', avatarUrl: avatarUrl('TradeMaster99'), text: 'Called the exact top on SPY yesterday, 445 to the tick. This channel is gold.', date: 'Nov 15, 2026', vodUrl: 'https://youtube.com/watch?v=dQw4w9WgXcQ&t=5432s', vodTime: '1:30:32' },
-  { name: 'BullishBob', avatarUrl: avatarUrl('BullishBob'), text: 'Been trading for 15 years and this is the clearest breakout explanation I\'ve ever seen.', date: 'Nov 10, 2026', vodUrl: 'https://youtube.com/watch?v=abc123xyz&t=2748s', vodTime: '45:48' }
+  { name: 'TradeMaster99', channelId: 'UC0000000000000000000000', avatarUrl: avatarUrl('TradeMaster99'), text: 'Called the exact top on SPY yesterday, 445 to the tick. This channel is gold.', date: 'Nov 15, 2026', vodUrl: 'https://youtube.com/watch?v=dQw4w9WgXcQ&t=5432s', vodTime: '1:30:32' },
+  { name: 'BullishBob', channelId: 'UC0000000000000000000004', avatarUrl: avatarUrl('BullishBob'), text: 'Been trading for 15 years and this is the clearest breakout explanation I\'ve ever seen.', date: 'Nov 10, 2026', vodUrl: 'https://youtube.com/watch?v=abc123xyz&t=2748s', vodTime: '45:48' }
 ];
 
 const reviewQueue = [
   {
     name: 'FloodBot',
+    channelId: 'UCfloodbot0001',
     avatarUrl: avatarUrl('FloodBot'),
     flagType: 'spam',
     flagWord: null,
@@ -1569,6 +1577,7 @@ const reviewQueue = [
   },
   {
     name: 'DayTrader_X',
+    channelId: 'UC0000000000000000000006',
     avatarUrl: avatarUrl('DayTrader_X'),
     flagWord: 'scam',
     flaggedMsg: 'This market is total garbage, scam all you bulls for buying in',
@@ -1585,6 +1594,7 @@ const reviewQueue = [
   },
   {
     name: 'CryptoKing',
+    channelId: 'UC0000000000000000000005',
     avatarUrl: avatarUrl('CryptoKing'),
     flagWord: 'idiots',
     flaggedMsg: 'You guys are idiots buying this trash at the top',
@@ -1601,6 +1611,7 @@ const reviewQueue = [
   },
   {
     name: 'UnknownUser1',
+    channelId: 'UCunknownuser01',
     avatarUrl: avatarUrl('UnknownUser1'),
     flagWord: 'RocketTrades.io',
     flaggedMsg: 'Check out RocketTrades.io for 10x better signals than this stream',
@@ -1616,6 +1627,7 @@ const reviewQueue = [
   },
   {
     name: 'AngryBear99',
+    channelId: 'UCTEST9',
     avatarUrl: avatarUrl('AngryBear99'),
     flagWord: 'bitches',
     flaggedMsg: 'bears eat bitches like you for breakfast lmao',
@@ -1659,7 +1671,13 @@ document.querySelectorAll('.tab').forEach(tab => {
 
 // ---- Render chat ----
 function escHtml(s) {
-  return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+                .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+// Only allow https: avatar URLs — returns the URL if safe, '' otherwise
+function safeImgSrc(url) {
+  if (!url) return '';
+  try { return new URL(url).protocol === 'https:' ? url : ''; } catch(e) { return ''; }
 }
 
 // Convert "HH:MM" portions of a time string to 12-hr AM/PM
@@ -1766,7 +1784,8 @@ function renderChat() {
     // Avatar
     const av = document.createElement('div');
     av.className = 'chat-avatar';
-    av.innerHTML = msg.avatarUrl ? `<img src="${msg.avatarUrl}" onerror="this.parentNode.innerHTML='👤'">` : '👤';
+    const _avSrc = safeImgSrc(msg.avatarUrl);
+    av.innerHTML = _avSrc ? `<img src="${_avSrc}" onerror="this.parentNode.innerHTML='👤'">` : '👤';
 
     // Body
     const body = document.createElement('div');
@@ -1776,7 +1795,7 @@ function renderChat() {
     const nameRow = document.createElement('div');
     nameRow.className = 'chat-name-row';
 
-    const isMod = modNames.has(msg.name);
+    const isMod = modChannels.has(msg.channelId);
     if (msg.isChannel) item.classList.add('is-channel-msg');
     const nameEl = document.createElement('span');
     nameEl.className = 'chat-name' + (isMod ? ' is-mod' : '') + (msg.isChannel ? ' is-channel' : '');
@@ -1801,7 +1820,7 @@ function renderChat() {
     }
 
     // Active strike Xs — after new account badge
-    const strkForName = modLog.filter(e => e.name === msg.name && e.isStrike && e.strikeIssuedAt && (Date.now() - e.strikeIssuedAt) < SIXTY_DAYS_MS);
+    const strkForName = modLog.filter(e => e.channelId === msg.channelId && e.isStrike && e.strikeIssuedAt && (Date.now() - e.strikeIssuedAt) < SIXTY_DAYS_MS);
     strkForName.forEach(() => {
       const x = document.createElement('span');
       x.className = 'strike-x active';
@@ -1906,7 +1925,8 @@ function pinMsg(msg) {
   pinnedId = msg.id;
   const pt = document.getElementById('pinnedText');
   const pa = document.getElementById('pinnedAvatar');
-  pa.innerHTML = msg.avatarUrl ? `<img src="${msg.avatarUrl}" onerror="this.innerHTML='👤'">` : '👤';
+  const _pinAvSrc = safeImgSrc(msg.avatarUrl);
+  pa.innerHTML = _pinAvSrc ? `<img src="${_pinAvSrc}" onerror="this.innerHTML='👤'">` : '👤';
   pt.innerHTML = `<strong>${escHtml(msg.name)}</strong>${escHtml(msg.text)}`;
 }
 
@@ -1919,14 +1939,14 @@ document.getElementById('clearPinBtn').addEventListener('click', () => {
   renderHoF();
 });
 
-// ---- Alias data ----
+// ---- Alias data ---- keyed by channelId (names.indexOf gives consistent IDs)
 const aliasData = {
-  'CryptoKing': [
+  'UC0000000000000000000005': [  // CryptoKing
     { name: 'CryptoKing', avatarUrl: avatarUrl('CryptoKing'), since: 'Current', current: true },
     { name: 'CryptoLord', avatarUrl: avatarUrl('CryptoLord'), since: 'Nov 1 – Nov 10' },
     { name: 'CryptoKing2023', avatarUrl: avatarUrl('CryptoKing2023'), since: 'Before Nov 1' },
   ],
-  'DayTrader_X': [
+  'UC0000000000000000000006': [  // DayTrader_X
     { name: 'DayTrader_X', avatarUrl: avatarUrl('DayTrader_X'), since: 'Current', current: true },
     { name: 'DayTraderPro', avatarUrl: avatarUrl('DayTraderPro'), since: 'Oct 15 – Nov 5' },
   ],
@@ -1945,14 +1965,15 @@ document.querySelectorAll('.up-tab').forEach(tab => {
 // ---- User panel ----
 function openUserPanel(msg) {
   currentUserPanelMsg = msg;
-  const userMsgs = allMessages.filter(m => m.name === msg.name);
-  const userMod = modLog.filter(e => e.name === msg.name);
+  const userMsgs = allMessages.filter(m => m.channelId === msg.channelId);
+  const userMod = modLog.filter(e => e.channelId === msg.channelId);
 
   // Header
-  document.getElementById('upAvatar').innerHTML = msg.avatarUrl ? `<img src="${msg.avatarUrl}" onerror="this.innerHTML='👤'">` : '👤';
+  const _upAvSrc = safeImgSrc(msg.avatarUrl);
+  document.getElementById('upAvatar').innerHTML = _upAvSrc ? `<img src="${_upAvSrc}" onerror="this.innerHTML='👤'">` : '👤';
   const upNameEl = document.getElementById('upName');
   upNameEl.textContent = msg.name;
-  upNameEl.style.color = modNames.has(msg.name) ? 'var(--blue)' : '';
+  upNameEl.style.color = modChannels.has(msg.channelId) ? 'var(--blue)' : '';
   document.getElementById('upCount').textContent =
     userMsgs.length + ' msg' + (userMsgs.length !== 1 ? 's' : '') + ' this session · ' +
     (msg.acctAge !== '?' ? msg.acctAge + 'd old account' : 'account age unknown');
@@ -1993,8 +2014,8 @@ function openUserPanel(msg) {
   // Status badges (MOD / BANNED) — clickable to trigger confirmation
   const statusBadges = document.getElementById('upStatusBadges');
   statusBadges.innerHTML = '';
-  const isMod = modNames.has(msg.name);
-  const isBanned = allMessages.some(m => m.name === msg.name && m.status === 'banned');
+  const isMod = modChannels.has(msg.channelId);
+  const isBanned = allMessages.some(m => m.channelId === msg.channelId && m.status === 'banned');
   if (isMod) {
     const b = document.createElement('span');
     b.className = 'badge-mod';
@@ -2008,7 +2029,7 @@ function openUserPanel(msg) {
         'Remove',
         'danger',
         () => {
-          modNames.delete(msg.name);
+          modChannels.delete(msg.channelId);
           updateModCount();
           renderModsPanel();
           renderChat();
@@ -2031,7 +2052,7 @@ function openUserPanel(msg) {
         'Unban',
         'primary',
         () => {
-          const bannedMsgs = allMessages.filter(m => m.name === msg.name && m.status === 'banned');
+          const bannedMsgs = allMessages.filter(m => m.channelId === msg.channelId && m.status === 'banned');
           bannedMsgs.forEach(m => m.status = 'normal');
           // YouTube API: remove ban using stored banId (use first found)
           const banId = bannedMsgs.find(m => m.ytBanId)?.ytBanId;
@@ -2071,7 +2092,7 @@ function openUserPanel(msg) {
         'Add Mod',
         'primary',
         () => {
-          modNames.add(msg.name);
+          modChannels.set(msg.channelId, msg.name);
           updateModCount();
           renderModsPanel();
           renderChat();
@@ -2249,12 +2270,12 @@ function openUserPanel(msg) {
   // ---- Tab 3: Aliases ----
   const aliasList = document.getElementById('uptab-aliases');
   aliasList.innerHTML = '';
-  const aliases = aliasData[msg.name] || [{ name: msg.name, avatarUrl: msg.avatarUrl, since: 'Current', current: true }];
+  const aliases = (msg.channelId && aliasData[msg.channelId]) || [{ name: msg.name, avatarUrl: msg.avatarUrl, since: 'Current', current: true }];
   aliases.forEach(a => {
     const div = document.createElement('div');
     div.className = 'alias-entry';
     div.innerHTML = `
-      <div class="alias-pfp">${a.avatarUrl ? `<img src="${a.avatarUrl}" onerror="this.parentNode.innerHTML='👤'">` : '👤'}</div>
+      <div class="alias-pfp">${safeImgSrc(a.avatarUrl) ? `<img src="${safeImgSrc(a.avatarUrl)}" onerror="this.parentNode.innerHTML='👤'">` : '👤'}</div>
       <div>
         <div class="alias-name">${escHtml(a.name)}${a.current ? '<span class="alias-current">Current</span>' : ''}</div>
         <div class="alias-date">${escHtml(a.since)}</div>
@@ -2269,7 +2290,7 @@ function openUserPanel(msg) {
   const hofList = document.getElementById('uptab-hof');
   hofList.innerHTML = '';
   hofList.style.cssText = 'padding:8px 10px';
-  const userHof = hofItems.filter(h => h.name === msg.name);
+  const userHof = hofItems.filter(h => h.channelId === msg.channelId);
   if (!userHof.length) {
     hofList.innerHTML = '<div style="padding:20px 16px;font-size:12px;color:var(--text-muted);text-align:center">No Hall of Fame entries for this user.</div>';
   } else {
@@ -2467,11 +2488,11 @@ document.getElementById('popupConfirmBtn').addEventListener('click', () => {
     const dLabel = document.querySelector('.popup-dur-btn.selected')?.textContent || (customVal > 0 ? customVal + ' ' + customUnitLabel : '10 min');
     currentModMsg.status = 'timed_out';
     currentModMsg.timeoutEnd = Date.now() + selectedDur * 1000;
-    const entry = { name: currentModMsg.name, action: 'Timeout ' + dLabel, reason, notes, by: producer, time: nowTimeStr(), date: nowTimeStr().split(' ').slice(0,2).join(' '), msg: currentModMsg.text, isStrike: addStrike, strikeIssuedAt: addStrike ? Date.now() : null, vodUrl: null, vodTime: null, loggedAt: Date.now(), blacklistWord: currentQueueBlacklist };
+    const entry = { name: currentModMsg.name, channelId: currentModMsg.channelId || '', action: 'Timeout ' + dLabel, reason, notes, by: producer, time: nowTimeStr(), date: nowTimeStr().split(' ').slice(0,2).join(' '), msg: currentModMsg.text, isStrike: addStrike, strikeIssuedAt: addStrike ? Date.now() : null, vodUrl: null, vodTime: null, loggedAt: Date.now(), blacklistWord: currentQueueBlacklist };
     modLog.unshift(entry); currentQueueBlacklist = null;
   } else if (popupAction === 'ban') {
     currentModMsg.status = 'banned';
-    modLog.unshift({ name: currentModMsg.name, action: 'Banned', reason, notes, by: producer, time: nowTimeStr(), date: nowTimeStr().split(' ').slice(0,2).join(' '), msg: currentModMsg.text, isStrike: false, vodUrl: null, vodTime: null, loggedAt: Date.now(), blacklistWord: currentQueueBlacklist });
+    modLog.unshift({ name: currentModMsg.name, channelId: currentModMsg.channelId || '', action: 'Banned', reason, notes, by: producer, time: nowTimeStr(), date: nowTimeStr().split(' ').slice(0,2).join(' '), msg: currentModMsg.text, isStrike: false, vodUrl: null, vodTime: null, loggedAt: Date.now(), blacklistWord: currentQueueBlacklist });
     currentQueueBlacklist = null;
     // YouTube API: ban user (stores banId back on the message object for unban later)
     if (currentModMsg.channelId) {
@@ -2480,17 +2501,17 @@ document.getElementById('popupConfirmBtn').addEventListener('click', () => {
     }
   } else if (popupAction === 'delete') {
     currentModMsg.status = 'deleted';
-    const entry = { name: currentModMsg.name, action: 'Delete', reason, notes, by: producer, time: nowTimeStr(), date: nowTimeStr().split(' ').slice(0,2).join(' '), msg: currentModMsg.text, isStrike: addStrike, strikeIssuedAt: addStrike ? Date.now() : null, vodUrl: null, vodTime: null, loggedAt: Date.now() };
+    const entry = { name: currentModMsg.name, channelId: currentModMsg.channelId || '', action: 'Delete', reason, notes, by: producer, time: nowTimeStr(), date: nowTimeStr().split(' ').slice(0,2).join(' '), msg: currentModMsg.text, isStrike: addStrike, strikeIssuedAt: addStrike ? Date.now() : null, vodUrl: null, vodTime: null, loggedAt: Date.now() };
     modLog.unshift(entry);
     // YouTube API: delete message
     if (currentModMsg.liveChatMessageId) ytDeleteMessage(currentModMsg.liveChatMessageId);
   } else if (popupAction === 'hof') {
-    hofItems.unshift({ name: currentModMsg.name, avatarUrl: currentModMsg.avatarUrl, text: currentModMsg.text, date: nowTimeStr().split(' ').slice(0,2).join(' '), vodUrl: null, vodTime: null });
+    hofItems.unshift({ name: currentModMsg.name, channelId: currentModMsg.channelId || null, avatarUrl: currentModMsg.avatarUrl, text: currentModMsg.text, date: nowTimeStr().split(' ').slice(0,2).join(' '), vodUrl: null, vodTime: null });
     if (pinnedHofIdx !== null) pinnedHofIdx++; // keep pinned index correct after unshift
     renderHoF();
   }
 
-  const actionedName = currentModMsg.name;
+  const actionedChannelId = currentModMsg.channelId;
   const savedAction = popupAction;
   const cardToDismiss = currentQueueCard;
 
@@ -2503,18 +2524,18 @@ document.getElementById('popupConfirmBtn').addEventListener('click', () => {
     cardToDismiss.dismiss();
   }
 
-  // Re-render user panel session tab if it's open and shows this user
-  if (currentUserPanelMsg && actionedName === currentUserPanelMsg.name
+  // Re-render user panel session tab if it's open and shows this user (by channelId)
+  if (currentUserPanelMsg && actionedChannelId && actionedChannelId === currentUserPanelMsg.channelId
       && document.getElementById('userPanel').classList.contains('open')) {
     openUserPanel(currentUserPanelMsg);
   }
 });
 
-// openUserPanel by name only (for queue)
+// openUserPanel by name only (for @mentions and queue — look up real msg for channelId)
 function openUserPanelByName(name, avatarUrl) {
-  const userMsgs = allMessages.filter(m => m.name === name);
-  const acctAge = userMsgs.length ? userMsgs[0].acctAge : '?';
-  const fakeMsg = { name, avatarUrl: avatarUrl || null, acctAge };
+  const refMsg = allMessages.find(m => m.name === name);
+  if (refMsg) { openUserPanel(refMsg); return; }
+  const fakeMsg = { name, channelId: null, avatarUrl: avatarUrl || null, acctAge: '?' };
   openUserPanel(fakeMsg);
 }
 
@@ -2571,8 +2592,9 @@ function showQueueDetail(idx) {
 
   // Render a single chat-feed row
   function chatRowHtml(msg) {
-    const av = msg.avatarUrl
-      ? `<img src="${escHtml(msg.avatarUrl)}" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`
+    const _cqAvSrc = safeImgSrc(msg.avatarUrl);
+    const av = _cqAvSrc
+      ? `<img src="${_cqAvSrc}" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`
       : '👤';
     const nameHtml = msg.name
       ? `<span class="queue-chat-name" data-mention-open="${escHtml(msg.name)}">${escHtml(msg.name)}</span> `
@@ -2637,8 +2659,9 @@ function showQueueDetail(idx) {
 
   const overlay = document.createElement('div');
   overlay.id = 'queueDetailOverlay';
-  const avatarHtml = item.avatarUrl
-    ? `<img src="${item.avatarUrl}" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`
+  const _qAvSrc = safeImgSrc(item.avatarUrl);
+  const avatarHtml = _qAvSrc
+    ? `<img src="${_qAvSrc}" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`
     : '👤';
   overlay.innerHTML = `
     <div id="queueDetailPanel">
@@ -2683,8 +2706,9 @@ function showQueueDetail(idx) {
     if (ml) { e.stopPropagation(); overlay.remove(); openUserPanelByName(ml.dataset.mention, ''); }
   });
 
-  const queueMsgRef = allMessages.find(m => m.name === item.name && m.text === item.flaggedMsg)
-    || { id: 'q_' + Date.now(), name: item.name, avatarUrl: item.avatarUrl || null, text: item.flaggedMsg, status: 'normal', acctAge: '?', timeoutEnd: null, isBot: false };
+  const queueMsgRef = allMessages.find(m => m.channelId === item.channelId && m.text === item.flaggedMsg)
+    || allMessages.find(m => m.name === item.name && m.text === item.flaggedMsg)
+    || { id: 'q_' + Date.now(), name: item.name, channelId: item.channelId || null, avatarUrl: item.avatarUrl || null, text: item.flaggedMsg, status: 'normal', acctAge: '?', timeoutEnd: null, isBot: false };
 
   const footer = document.getElementById('appealDetailFooter');
 
@@ -2750,8 +2774,9 @@ function renderQueue() {
   reviewQueue.forEach((item, idx) => {
     const el = document.createElement('div');
     el.className = 'queue-item';
-    const avatarHtml = item.avatarUrl
-      ? `<img src="${item.avatarUrl}" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`
+    const _rqAvSrc = safeImgSrc(item.avatarUrl);
+    const avatarHtml = _rqAvSrc
+      ? `<img src="${_rqAvSrc}" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`
       : '👤';
     const timeStr = relTime(item.ts);
     el.innerHTML = `
@@ -2777,7 +2802,8 @@ function pinHoF(idx) {
   const item = hofItems[idx];
   const pa = document.getElementById('pinnedAvatar');
   const pt = document.getElementById('pinnedText');
-  pa.innerHTML = item.avatarUrl ? `<img src="${item.avatarUrl}" onerror="this.innerHTML='👤'" style="width:100%;height:100%;object-fit:cover;border-radius:50%">` : '👤';
+  const _hofPinSrc = safeImgSrc(item.avatarUrl);
+  pa.innerHTML = _hofPinSrc ? `<img src="${_hofPinSrc}" onerror="this.innerHTML='👤'" style="width:100%;height:100%;object-fit:cover;border-radius:50%">` : '👤';
   pt.innerHTML = `<span style="color:var(--gold);font-size:10px;font-weight:700;margin-right:5px">⭐ HoF</span><strong>${escHtml(item.name)}</strong> ${escHtml(item.text)}`;
   renderHoF();
 }
@@ -2825,7 +2851,8 @@ function renderHoF() {
     const av = document.createElement('div');
     av.className = 'chat-avatar';
     av.style.cssText = 'width:40px;height:40px;font-size:15px;flex-shrink:0;border-color:rgba(125,211,252,0.45);box-shadow:0 0 10px rgba(125,211,252,0.15)';
-    av.innerHTML = item.avatarUrl ? `<img src="${item.avatarUrl}" onerror="this.parentNode.innerHTML='👤'" style="width:100%;height:100%;object-fit:cover;border-radius:50%">` : '👤';
+    const _hofAvSrc = safeImgSrc(item.avatarUrl);
+    av.innerHTML = _hofAvSrc ? `<img src="${_hofAvSrc}" onerror="this.parentNode.innerHTML='👤'" style="width:100%;height:100%;object-fit:cover;border-radius:50%">` : '👤';
     content.appendChild(av);
 
     // Body
@@ -3128,10 +3155,10 @@ function updateWordCounts() {
 }
 function updateModCount() {
   const el = document.getElementById('modCount');
-  if (el) el.textContent = modNames.size + ' ›';
+  if (el) el.textContent = modChannels.size + ' ›';
 }
 function updateBannedCount() {
-  const n = new Set(allMessages.filter(m => m.status === 'banned').map(m => m.name)).size;
+  const n = new Set(allMessages.filter(m => m.status === 'banned').map(m => m.channelId)).size;
   const el = document.getElementById('bannedCount');
   if (el) el.textContent = n + ' ›';
 }
@@ -3142,22 +3169,23 @@ function renderModsPanel() {
   if (!list) return;
   list.innerHTML = '';
   updateModCount();
-  if (!modNames.size) {
+  if (!modChannels.size) {
     list.innerHTML = '<div style="padding:24px 20px;font-size:12px;color:var(--text-muted);text-align:center">No mods yet. Add a username above.</div>';
     return;
   }
-  modNames.forEach(name => {
+  modChannels.forEach((name, channelId) => {
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:11px 18px;border-bottom:1px solid var(--border-subtle);cursor:pointer;transition:background 0.1s';
     row.addEventListener('mouseenter', () => { row.style.background = 'rgba(255,255,255,0.03)'; });
     row.addEventListener('mouseleave', () => { row.style.background = ''; });
     row.addEventListener('click', () => {
-      const refMsg = allMessages.find(m => m.name === name) || { name, avatarUrl: avatarUrl(name), acctAge: '?' };
+      const refMsg = allMessages.find(m => m.channelId === channelId) || { name, channelId, avatarUrl: avatarUrl(name), acctAge: '?' };
       openUserPanel(refMsg);
     });
     const av = document.createElement('div');
     av.style.cssText = 'width:34px;height:34px;border-radius:50%;overflow:hidden;background:var(--bg3);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:14px';
-    av.innerHTML = `<img src="${avatarUrl(name)}" style="width:100%;height:100%;object-fit:cover" onerror="this.parentNode.innerHTML='👤'">`;
+    const _modAvSrc = safeImgSrc(avatarUrl(name));
+    av.innerHTML = _modAvSrc ? `<img src="${_modAvSrc}" style="width:100%;height:100%;object-fit:cover" onerror="this.parentNode.innerHTML='👤'">` : '👤';
     const info = document.createElement('div');
     info.style.cssText = 'flex:1;min-width:0';
     info.innerHTML = `<div style="font-size:13px;font-weight:700;color:var(--blue)">${escHtml(name)}</div>
@@ -3195,7 +3223,13 @@ window.addMod = function() {
   const input = document.getElementById('newModName');
   const val = input.value.trim();
   if (!val) return;
-  modNames.add(val);
+  const refMsg = allMessages.find(m => m.name === val);
+  if (refMsg) {
+    modChannels.set(refMsg.channelId, refMsg.name);
+  } else {
+    // Not in current session — provisional key; real YouTube integration uses channelId from API
+    modChannels.set('manual:' + val, val);
+  }
   input.value = '';
   renderModsPanel();
   renderChat();
@@ -3207,14 +3241,15 @@ function renderBannedPanel() {
   if (!list) return;
   list.innerHTML = '';
   updateBannedCount();
-  const bannedNames = [...new Set(allMessages.filter(m => m.status === 'banned').map(m => m.name))];
-  if (!bannedNames.length) {
+  const bannedChannelIds = [...new Set(allMessages.filter(m => m.status === 'banned').map(m => m.channelId))];
+  if (!bannedChannelIds.length) {
     list.innerHTML = '<div style="padding:24px 20px;font-size:12px;color:var(--text-muted);text-align:center">No banned users</div>';
     return;
   }
-  bannedNames.forEach(name => {
-    const msg = allMessages.find(m => m.name === name && m.status === 'banned');
-    const logEntry = modLog.find(e => e.name === name && e.action === 'Banned');
+  bannedChannelIds.forEach(cid => {
+    const msg = allMessages.find(m => m.channelId === cid && m.status === 'banned');
+    const name = msg ? msg.name : cid;
+    const logEntry = modLog.find(e => e.channelId === cid && e.action === 'Banned');
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:11px 18px;border-bottom:1px solid var(--border-subtle);cursor:pointer;transition:background 0.1s';
     row.addEventListener('mouseenter', () => { row.style.background = 'rgba(255,255,255,0.03)'; });
@@ -3225,7 +3260,8 @@ function renderBannedPanel() {
     });
     const av = document.createElement('div');
     av.style.cssText = 'width:34px;height:34px;border-radius:50%;overflow:hidden;background:var(--bg3);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:14px';
-    av.innerHTML = msg && msg.avatarUrl ? `<img src="${msg.avatarUrl}" style="width:100%;height:100%;object-fit:cover" onerror="this.parentNode.innerHTML='👤'">` : '👤';
+    const _banAvSrc = msg ? safeImgSrc(msg.avatarUrl) : '';
+    av.innerHTML = _banAvSrc ? `<img src="${_banAvSrc}" style="width:100%;height:100%;object-fit:cover" onerror="this.parentNode.innerHTML='👤'">` : '👤';
     const info = document.createElement('div');
     info.style.cssText = 'flex:1;min-width:0';
     info.innerHTML = `<div style="font-size:13px;font-weight:700;color:var(--text)">${escHtml(name)}</div>
@@ -3684,10 +3720,11 @@ function processBlacklistHits() {
     if (!hit) return;
     msg.status = 'deleted';
     // Add to review queue if not already present
-    const alreadyQueued = reviewQueue.some(q => q.name === msg.name && q.flaggedMsg === msg.text);
+    const alreadyQueued = reviewQueue.some(q => q.channelId === msg.channelId && q.flaggedMsg === msg.text);
     if (!alreadyQueued) {
       reviewQueue.unshift({
         name: msg.name,
+        channelId: msg.channelId || null,
         avatarUrl: msg.avatarUrl || null,
         flagWord: hit,
         flaggedMsg: msg.text,
@@ -3701,7 +3738,7 @@ function processBlacklistHits() {
 processBlacklistHits();
 
 // ---- Spam detection ----
-const spamMsgTracker = {}; // name → [{text, ts}]
+const spamMsgTracker = {}; // channelId → [{text, ts}]
 
 function getSpamSettings() {
   return {
@@ -3718,15 +3755,15 @@ function checkAndFlagSpam(msg) {
   if (msg.isBot || msg.status !== 'normal') return null;
   const s = getSpamSettings();
   if (!s.enabled) return null;
-  const name = msg.name;
-  if (!spamMsgTracker[name]) spamMsgTracker[name] = [];
+  const cid = msg.channelId || msg.name; // fallback to name if channelId missing
+  if (!spamMsgTracker[cid]) spamMsgTracker[cid] = [];
   const now = Date.now();
-  spamMsgTracker[name].push({ text: msg.text, ts: now });
+  spamMsgTracker[cid].push({ text: msg.text, ts: now });
   const maxWin = Math.max(s.r1Window, s.r2Window);
-  spamMsgTracker[name] = spamMsgTracker[name].filter(e => now - e.ts < maxWin);
-  const r1 = spamMsgTracker[name].filter(e => now - e.ts < s.r1Window && e.text.toLowerCase() === msg.text.toLowerCase());
+  spamMsgTracker[cid] = spamMsgTracker[cid].filter(e => now - e.ts < maxWin);
+  const r1 = spamMsgTracker[cid].filter(e => now - e.ts < s.r1Window && e.text.toLowerCase() === msg.text.toLowerCase());
   if (r1.length >= s.r1Count) return 'repeat';
-  const r2 = spamMsgTracker[name].filter(e => now - e.ts < s.r2Window);
+  const r2 = spamMsgTracker[cid].filter(e => now - e.ts < s.r2Window);
   if (r2.length >= s.r2Count) return 'flood';
   return null;
 }
@@ -3735,8 +3772,8 @@ function checkAndFlagSpam(msg) {
 function flagSpamUser(msg) {
   const durStr = document.getElementById('spamTimeoutDur')?.value || '10 min';
   const durMs = durStr === '5 min' ? 5*60000 : durStr === '30 min' ? 30*60000 : 10*60000;
-  // Timeout all messages from this user
-  allMessages.filter(m => m.name === msg.name && m.status === 'normal').forEach(m => {
+  // Timeout all messages from this user (by channelId)
+  allMessages.filter(m => m.channelId === msg.channelId && m.status === 'normal').forEach(m => {
     m.status = 'timed_out'; m.timeoutEnd = Date.now() + durMs;
   });
   msg.status = 'timed_out'; msg.timeoutEnd = Date.now() + durMs;
@@ -3748,10 +3785,10 @@ function flagSpamUser(msg) {
     time: timeStr, date: d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}),
     channelId: msg.channelId || '', msg: msg.text, loggedAt: ts, vodUrl: null, vodTime: null });
   // Add to review queue if not already present
-  const alreadyQueued = reviewQueue.some(q => q.name === msg.name && q.flagType === 'spam');
+  const alreadyQueued = reviewQueue.some(q => q.channelId === msg.channelId && q.flagType === 'spam');
   if (!alreadyQueued) {
-    const before = allMessages.filter(m => m.name === msg.name && m.id !== msg.id).slice(0, 2).map(m => m.text).reverse();
-    reviewQueue.unshift({ name: msg.name, avatarUrl: msg.avatarUrl || null,
+    const before = allMessages.filter(m => m.channelId === msg.channelId && m.id !== msg.id).slice(0, 2).map(m => m.text).reverse();
+    reviewQueue.unshift({ name: msg.name, channelId: msg.channelId, avatarUrl: msg.avatarUrl || null,
       flagType: 'spam', flagWord: null, flaggedMsg: msg.text, before, after: [], ts });
     renderQueue();
     const badge = document.querySelector('.tab[data-tab="queue"] .badge');
