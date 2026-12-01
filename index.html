@@ -146,8 +146,8 @@ html, body {
 .toggle input:checked + .slider-toggle { background: var(--accent); }
 .toggle input:checked + .slider-toggle::before { transform: translateX(14px); }
 
-/* ---- Pinned bar — auto-collapses when nothing pinned ---- */
-.pinned-bar {
+/* ---- Display bar (message shown on stream) — auto-collapses when nothing is displayed ---- */
+.display-bar {
   display: flex; align-items: center; gap: 12px;
   padding: 0 18px;
   background: rgba(50,184,108,0.07);
@@ -158,17 +158,17 @@ html, body {
   overflow: hidden;
   transition: max-height 0.22s ease, padding 0.22s ease, border-color 0.22s;
 }
-.pinned-bar:not(:has(.pinned-none)) {
+.display-bar:not(:has(.display-empty)) {
   max-height: 50px;
   padding: 8px 18px;
   border-bottom-color: rgba(50,184,108,0.22);
 }
-.pinned-label { font-size: 10px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.08em; flex-shrink: 0; opacity: 0.8; }
-.pinned-avatar { width: 26px; height: 26px; border-radius: 50%; overflow: hidden; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center; font-size: 11px; }
-.pinned-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.pinned-text { font-size: 13px; color: var(--text-dim); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pinned-text strong { color: var(--text); margin-right: 6px; }
-.pinned-none { font-size: 12px; color: var(--text-muted); font-style: italic; }
+.display-label { font-size: 10px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.08em; flex-shrink: 0; opacity: 0.8; }
+.display-avatar { width: 26px; height: 26px; border-radius: 50%; overflow: hidden; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center; font-size: 11px; }
+.display-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.display-text { font-size: 13px; color: var(--text-dim); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.display-text strong { color: var(--text); margin-right: 6px; }
+.display-empty { font-size: 12px; color: var(--text-muted); font-style: italic; }
 
 /* ---- Tabs ---- */
 .tabs {
@@ -219,7 +219,7 @@ html, body {
   position: relative;
 }
 .chat-item:hover { background: #202020; border-color: rgba(50,184,108,0.22); }
-.chat-item.is-pinned { background: rgba(50,184,108,0.06); border-color: rgba(50,184,108,0.20); }
+.chat-item.is-displayed { background: rgba(50,184,108,0.06); border-color: rgba(50,184,108,0.20); }
 .chat-item.is-deleted { opacity: 0.65; background: rgba(251,191,36,0.04); border-color: rgba(251,191,36,0.18); }
 .chat-item.is-banned { opacity: 0.65; background: rgba(252,129,129,0.04); border-color: rgba(252,129,129,0.18); }
 .chat-item.is-timed-out { opacity: 0.65; background: rgba(240,112,32,0.04); border-color: rgba(240,112,32,0.18); }
@@ -283,6 +283,7 @@ html, body {
   min-width: 2ch;
   padding: 0 2px;
 }
+.queue-item .blword-censor { cursor: inherit; }
 .blword-censor.revealed {
   background: var(--red-dim);
   color: var(--red);
@@ -307,7 +308,7 @@ html, body {
   opacity: 1;
   pointer-events: auto;
 }
-.btn-pin-sm {
+.btn-display-sm {
   padding: 0 10px; height: 30px; border-radius: 5px; border: none;
   background: var(--accent); color: #0A2018;
   font-size: 10px; font-weight: 700; cursor: pointer;
@@ -315,8 +316,8 @@ html, body {
   display: flex; align-items: center;
   transition: background 0.15s; white-space: nowrap;
 }
-.btn-pin-sm:hover { background: var(--accent-light); }
-.btn-pin-sm.active { background: rgba(52,199,122,0.12); color: var(--accent); border: 1px solid rgba(52,199,122,0.35); }
+.btn-display-sm:hover { background: var(--accent-light); }
+.btn-display-sm.active { background: rgba(52,199,122,0.12); color: var(--accent); border: 1px solid rgba(52,199,122,0.35); }
 /* ---- Inline action icons ---- */
 .msg-icon-row {
   display: flex; gap: 3px; justify-content: flex-end;
@@ -335,9 +336,9 @@ html, body {
 .msg-icon-btn.hof { color: var(--text); }
 .msg-icon-btn.hof.hof-active { color: var(--diamond); }
 .msg-icon-btn.hof:hover { background: var(--diamond-dim); border-color: var(--diamond-border); color: var(--diamond); }
-/* ---- Strike X marks (inline next to pin) ---- */
+/* ---- Strike X marks (inline next to display button) ---- */
 .strike-xs { display: flex; gap: 2px; align-items: center; }
-.msg-pin-row { display: flex; align-items: center; gap: 5px; }
+.msg-display-row { display: flex; align-items: center; gap: 5px; }
 .strike-x {
   font-size: 11px; font-weight: 900; width: 18px; height: 18px; border-radius: 4px;
   display: flex; align-items: center; justify-content: center; cursor: default;
@@ -695,7 +696,7 @@ html, body {
   width: 5px; flex-shrink: 0;
   background: linear-gradient(to bottom, #BAE6FD 0%, #7DD3FC 35%, #38BDF8 70%, #0EA5E9 100%);
 }
-.hof-stripe.hof-stripe-pinned {
+.hof-stripe.hof-stripe-displayed {
   background: linear-gradient(to bottom, #86EFAC 0%, #34C77A 50%, #16A34A 100%);
 }
 .hof-deco-gem {
@@ -917,6 +918,63 @@ html, body {
 /* ---- Settings panel ---- */
 .settings-section { padding: 16px 20px; border-bottom: 1px solid var(--border-subtle); }
 .settings-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 12px; }
+.settings-text-input { flex: 1; min-width: 0; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg3); color: var(--text); font-size: 13px; font-family: inherit; outline: none; box-sizing: border-box; }
+.settings-text-input:focus { border-color: var(--accent-border); }
+.access-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--border-subtle); font-size: 12px; }
+.access-row:last-child { border-bottom: none; }
+.access-who { flex: 1; min-width: 0; }
+.access-name { color: var(--text); font-weight: 600; }
+.access-email { color: var(--text-muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.access-status { font-size: 10px; color: var(--text-muted); white-space: nowrap; }
+.access-status.pre { color: var(--yellow); }
+.access-role-label { font-size: 11px; font-weight: 700; color: var(--accent); }
+.access-remove { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 13px; padding: 0 2px; }
+.access-remove:hover { color: var(--red); }
+.modlog-row { padding: 10px 18px; border-bottom: 1px solid var(--border-subtle); font-size: 12px; }
+.modlog-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.modlog-action { font-weight: 700; color: var(--text); }
+.modlog-action.ban { color: var(--red); }
+.modlog-action.timeout { color: var(--orange); }
+.modlog-action.delete { color: var(--yellow); }
+.modlog-action.unban, .modlog-action.admin { color: var(--blue); }
+.modlog-strike { display: inline-block; font-size: 9px; font-weight: 700; color: var(--red); background: var(--red-dim); border: 1px solid rgba(252,129,129,0.3); border-radius: 3px; padding: 0 4px; margin-left: 4px; vertical-align: 1px; }
+.modlog-time { font-size: 10px; color: var(--text-muted); white-space: nowrap; }
+.modlog-meta { color: var(--text-muted); font-size: 11px; margin-top: 2px; }
+.modlog-target { color: var(--text-dim); font-weight: 600; cursor: pointer; }
+.modlog-quote { color: var(--text-dim); font-size: 11px; margin-top: 3px; font-style: italic; }
+.view-as-banner { position: fixed; left: 50%; transform: translateX(-50%); bottom: 12px; z-index: 500; background: #2a1050; border: 1px solid #4a2080; color: #e6d6ff; border-radius: 8px; padding: 6px 10px 6px 14px; font-size: 12px; display: none; align-items: center; gap: 10px; box-shadow: 0 8px 30px rgba(0,0,0,0.6); }
+.view-as-banner button { background: #4a2080; color: #fff; border: none; border-radius: 5px; padding: 4px 10px; font-size: 11px; font-weight: 600; cursor: pointer; font-family: inherit; }
+.yt-profile-link { display: inline-flex; align-items: center; color: #FF4E45; opacity: 0.85; text-decoration: none; }
+.yt-profile-link:hover { opacity: 1; }
+.note-card { margin: 0 12px 8px; padding: 10px 12px; background: var(--bg2); border: 1px solid var(--border); border-left: 3px solid var(--blue); border-radius: 7px; font-size: 12px; }
+.note-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 4px; }
+.note-by { font-weight: 700; color: var(--text-dim); }
+.note-time { font-size: 10px; color: var(--text-muted); white-space: nowrap; }
+.note-text { color: var(--text); line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.note-foot { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.note-foot a { color: var(--accent); text-decoration: none; font-size: 11px; }
+.note-btn { background: none; border: none; color: var(--text-muted); font-size: 11px; cursor: pointer; padding: 0; font-family: inherit; }
+.note-btn:hover { color: var(--text); }
+.note-btn.del:hover { color: var(--red); }
+.note-form { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid var(--border-subtle); margin-bottom: 8px; }
+.note-form textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 54px; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg3); color: var(--text); font-size: 12px; font-family: inherit; outline: none; }
+.note-form-row { display: flex; gap: 6px; }
+.poll-new-opts { display: flex; flex-direction: column; gap: 5px; margin: 6px 0; }
+.poll-empty { font-size: 12px; color: var(--text-muted); font-style: italic; padding: 10px 2px; }
+.send-as-toggle { display: inline-flex; align-items: center; gap: 7px; }
+.send-as-toggle .slider-toggle { background: var(--blue); }
+.send-as-toggle input:checked + .slider-toggle { background: var(--accent); }
+.send-as-name { font-weight: 700; }
+.send-as-name.channel { color: var(--accent); }
+.send-as-name.self { color: var(--blue); }
+.perm-chart { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px; }
+.perm-chart th { text-align: center; color: var(--text-muted); font-weight: 700; padding: 4px 2px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg-card); }
+.perm-chart th:first-child { text-align: left; }
+.perm-chart td { padding: 4px 2px; border-bottom: 1px solid var(--border-subtle); color: var(--text-dim); }
+.perm-chart td.ck { text-align: center; color: var(--accent); font-weight: 700; width: 46px; }
+.perm-chart tr.sec td { color: var(--accent); font-weight: 700; text-transform: uppercase; font-size: 10px; letter-spacing: 0.06em; padding-top: 10px; }
+.guide-collapse { margin-top: 4px; }
+.guide-collapse summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--text); }
 .word-entry { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--border); }
 .word-entry:last-child { border-bottom: none; }
 .word-label { font-size: 13px; color: var(--text-dim); flex: 1; }
@@ -959,6 +1017,7 @@ input[type=number] { -moz-appearance: textfield; }
   <span style="color:#6b4fa0">Role:</span>
   <button id="devBtnAdmin" style="padding:2px 8px;border-radius:4px;border:1px solid #4a2080;background:#2a1050;color:#c4a0ff;font-size:10px;cursor:pointer;font-family:inherit">Admin</button>
   <button id="devBtnProducer" style="padding:2px 8px;border-radius:4px;border:1px solid #4a2080;background:#2a1050;color:#c4a0ff;font-size:10px;cursor:pointer;font-family:inherit">Producer</button>
+  <button id="devBtnHost" style="padding:2px 8px;border-radius:4px;border:1px solid #4a2080;background:#2a1050;color:#c4a0ff;font-size:10px;cursor:pointer;font-family:inherit">Host</button>
   <button id="devBtnMod" style="padding:2px 8px;border-radius:4px;border:1px solid #4a2080;background:#2a1050;color:#c4a0ff;font-size:10px;cursor:pointer;font-family:inherit">Mod</button>
   <span id="devRoleLabel" style="color:#6b4fa0;font-size:10px">— not set</span>
 </div>
@@ -998,12 +1057,12 @@ input[type=number] { -moz-appearance: textfield; }
     </div>
   </div>
 
-  <!-- Pinned bar -->
-  <div class="pinned-bar">
-    <div class="pinned-label">📌 On Screen</div>
-    <div class="pinned-avatar" id="pinnedAvatar">👤</div>
-    <div class="pinned-text" id="pinnedText"><span class="pinned-none">Nothing pinned</span></div>
-    <button class="btn-sm danger" id="clearPinBtn">✕ Clear</button>
+  <!-- Display bar: the message currently shown on stream -->
+  <div class="display-bar">
+    <div class="display-label">📺 On Stream</div>
+    <div class="display-avatar" id="displayAvatar">👤</div>
+    <div class="display-text" id="displayText"><span class="display-empty">Nothing displayed</span></div>
+    <button class="btn-sm danger" id="clearDisplayBtn">✕ Clear</button>
   </div>
 
   <!-- Stream pane (collapsed by default) -->
@@ -1028,15 +1087,11 @@ input[type=number] { -moz-appearance: textfield; }
       <div class="msg-count" id="msgCount">50 messages — newest first</div>
       <div class="chat-list" id="chatList"></div>
       <div class="send-bar">
-        <div class="send-bar-label">📡 Sending as
-          <select id="sendAsSelect" class="send-as-select" title="Switch account">
-            <option value="TradeifyTV">TradeifyTV</option>
-            <option value="Drew">Drew</option>
-            <option value="Sarah">Sarah</option>
-            <option value="Mike">Mike</option>
-            <option disabled style="color:var(--border)">──────</option>
-            <option value="__connect__">+ Connect Google account…</option>
-          </select>
+        <div class="send-bar-label" style="display:flex;align-items:center;gap:8px">
+          <span class="send-as-toggle" id="sendAsToggleWrap" title="Switch between the TradeifyTV channel and your own account">
+            <label class="toggle"><input type="checkbox" id="sendAsToggle" checked><span class="slider-toggle"></span></label>
+          </span>
+          <span>Sending Messages As <span id="sendAsName" class="send-as-name channel">TradeifyTV</span></span>
         </div>
         <div class="send-bar-row">
           <input id="sendMsgInput" type="text" maxlength="200" placeholder="Message chat as the channel…" class="send-bar-input">
@@ -1058,30 +1113,29 @@ input[type=number] { -moz-appearance: textfield; }
     <!-- POLLS TAB -->
     <div class="tab-panel" id="tab-polls">
       <div style="overflow-y:auto;flex:1">
-        <div class="poll-section">
+        <div class="poll-section" id="activePollSection">
           <div class="poll-section-title">Active Poll</div>
-          <div class="active-poll-card">
-            <div class="poll-q">Bull or Bear on SPY today?</div>
-            <div class="poll-option">
-              <div class="poll-option-label"><span>🐂 Bull</span><span id="opt1pct">62%</span></div>
-              <div class="poll-bar-bg"><div class="poll-bar-fill" id="opt1bar" style="width:62%"></div></div>
-            </div>
-            <div class="poll-option">
-              <div class="poll-option-label"><span>🐻 Bear</span><span id="opt2pct">38%</span></div>
-              <div class="poll-bar-bg"><div class="poll-bar-fill" id="opt2bar" style="width:38%;background:var(--red)"></div></div>
-            </div>
-            <div class="poll-actions">
-              <button class="btn-sm danger">End Poll</button>
-              <span style="font-size:11px;color:var(--text-muted);align-self:center">247 votes · 3m remaining</span>
-            </div>
-          </div>
+          <div id="activePollBox"></div>
         </div>
-        <div class="poll-section">
+        <div class="poll-section" id="newPollSection">
+          <div class="poll-section-title">New Poll</div>
+          <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px">One-off poll. Not saved as a template and no stats are kept.</div>
+          <input id="newPollQuestion" class="poll-edit-input" type="text" maxlength="100" placeholder="Poll question…">
+          <div class="poll-new-opts" id="newPollOpts"></div>
+          <button class="poll-edit-add-opt" id="newPollAddOpt">+ Add option</button>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
+            <span style="font-size:11px;color:var(--text-muted)">Runs for</span>
+            <select id="newPollDuration" class="slowmode-select"><option value="1">1 min</option><option value="2">2 min</option><option value="3" selected>3 min</option><option value="5">5 min</option><option value="10">10 min</option></select>
+            <button class="btn-sm primary" id="newPollStartBtn" style="margin-left:auto">▶ Send Poll</button>
+          </div>
+          <div id="newPollError" style="display:none;font-size:11px;color:var(--red);margin-top:6px"></div>
+        </div>
+        <div class="poll-section" id="templatesSection">
           <div class="poll-section-title">Saved Templates</div>
           <div id="savedTemplatesList"></div>
           <button class="btn-sm secondary" id="newTemplateBtn" style="margin-top:8px;width:100%;justify-content:center;display:none">+ New Poll Template</button>
         </div>
-        <div class="poll-section">
+        <div class="poll-section" id="recentPollsSection">
           <div class="poll-section-title">Recent Polls (last 5)</div>
           <div id="recentPollsList"></div>
         </div>
@@ -1102,6 +1156,7 @@ input[type=number] { -moz-appearance: textfield; }
           <div style="min-width:0">
             <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
               <div class="panel-title" id="upName"></div>
+              <a id="upYtLink" class="yt-profile-link" target="_blank" rel="noopener noreferrer" title="Open YouTube channel in a new tab" style="display:none"><svg width="18" height="13" viewBox="0 0 24 17" aria-hidden="true"><path fill="currentColor" d="M23.5 2.7A3 3 0 0 0 21.4.6C19.5 0 12 0 12 0S4.5 0 2.6.6A3 3 0 0 0 .5 2.7 31 31 0 0 0 0 8.5a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-5.8 31 31 0 0 0-.5-5.8z"/><path fill="#fff" d="M9.6 12.1l6.2-3.6-6.2-3.6z"/></svg></a>
               <div id="upStatusBadges" style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"></div>
             </div>
             <div class="panel-subtitle" id="upCount"></div>
@@ -1115,6 +1170,7 @@ input[type=number] { -moz-appearance: textfield; }
         <button class="up-tab active" data-uptab="session">This Session</button>
         <button class="up-tab" data-uptab="modhistory">Mod History</button>
         <button class="up-tab" data-uptab="aliases">Aliases</button>
+        <button class="up-tab" data-uptab="notes">Notes</button>
         <button class="up-tab" data-uptab="hof">💎 HoF</button>
       </div>
       <!-- Tab: This Session -->
@@ -1123,6 +1179,8 @@ input[type=number] { -moz-appearance: textfield; }
       <div class="up-tab-panel" id="uptab-modhistory"></div>
       <!-- Tab: Aliases -->
       <div class="up-tab-panel" id="uptab-aliases"></div>
+      <!-- Tab: Notes -->
+      <div class="up-tab-panel" id="uptab-notes"></div>
       <!-- Tab: Hall of Fame -->
       <div class="up-tab-panel" id="uptab-hof"></div>
     </div>
@@ -1172,9 +1230,10 @@ input[type=number] { -moz-appearance: textfield; }
         </div>
         <button class="btn-close" id="closeModsPanel">✕</button>
       </div>
-      <div style="padding:10px 18px;border-bottom:1px solid var(--border-subtle);display:flex;gap:6px">
-        <input id="newModName" type="text" placeholder="Add username…" style="flex:1;padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg3);color:var(--text);font-size:13px;font-family:inherit;outline:none" onkeydown="if(event.key==='Enter')addMod()">
+      <div id="modsAddRow" style="padding:10px 18px;border-bottom:1px solid var(--border-subtle);display:flex;gap:6px;flex-wrap:wrap">
+        <input id="newModName" type="text" placeholder="Paste YouTube channel link…" style="flex:1;padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg3);color:var(--text);font-size:13px;font-family:inherit;outline:none" onkeydown="if(event.key==='Enter')addMod()">
         <button class="btn-sm primary" onclick="addMod()">Add Mod</button>
+        <div id="modsAddError" style="display:none;width:100%;font-size:11px;color:var(--red)"></div>
       </div>
       <div style="overflow-y:auto;flex:1" id="modsPanelList"></div>
     </div>
@@ -1187,6 +1246,11 @@ input[type=number] { -moz-appearance: textfield; }
           <div><div class="panel-title">Banned Users</div></div>
         </div>
         <button class="btn-close" id="closeBannedPanel">✕</button>
+      </div>
+      <div id="bansAddRow" style="padding:10px 18px;border-bottom:1px solid var(--border-subtle);display:flex;gap:6px;flex-wrap:wrap">
+        <input id="newBanInput" type="text" placeholder="Paste YouTube channel link…" class="settings-text-input" style="flex:1" onkeydown="if(event.key==='Enter')addBanFromPanel()">
+        <button class="btn-sm danger" onclick="addBanFromPanel()">Ban</button>
+        <div id="bansAddError" style="display:none;width:100%;font-size:11px;color:var(--red)"></div>
       </div>
       <div style="overflow-y:auto;flex:1" id="bannedPanelList"></div>
     </div>
@@ -1201,7 +1265,7 @@ input[type=number] { -moz-appearance: textfield; }
         <button class="btn-close" id="closeSettings">✕</button>
       </div>
       <div style="overflow-y:auto;flex:1">
-        <div class="settings-section">
+        <div class="settings-section" id="settingsStreamSection">
           <div class="settings-title">Stream Connection</div>
           <div style="display:flex;flex-direction:column;gap:8px">
             <div style="font-size:12px;color:var(--text-muted)">Override which stream this panel monitors:</div>
@@ -1212,7 +1276,7 @@ input[type=number] { -moz-appearance: textfield; }
             <div id="streamConnectedLabel" style="font-size:12px;color:var(--accent);display:none">✓ Connected to custom stream</div>
           </div>
         </div>
-        <div class="settings-section">
+        <div class="settings-section" id="settingsWordsSection">
           <div class="settings-title">Word Filters</div>
           <div style="display:flex;flex-direction:column;gap:6px">
             <button class="btn-sm secondary" id="openBlacklistBtn" style="display:flex;justify-content:space-between;align-items:center;width:100%;padding:10px 12px;font-size:13px">
@@ -1223,7 +1287,7 @@ input[type=number] { -moz-appearance: textfield; }
             </button>
           </div>
         </div>
-        <div class="settings-section">
+        <div class="settings-section" id="settingsNewAcctSection">
           <div class="settings-title">New Account Warning Threshold</div>
           <div style="display:flex;align-items:center;gap:8px">
             <select class="slowmode-select" id="newAcctDays">
@@ -1232,7 +1296,7 @@ input[type=number] { -moz-appearance: textfield; }
             <span style="font-size:11px;color:var(--text-muted)">accounts newer than this get a ⚠ badge</span>
           </div>
         </div>
-        <div class="settings-section">
+        <div class="settings-section" id="settingsSpamSection">
           <div class="settings-title">Auto-timeout for Spam</div>
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
             <label class="toggle"><input type="checkbox" id="spamToggle" checked><span class="slider-toggle"></span></label>
@@ -1263,8 +1327,8 @@ input[type=number] { -moz-appearance: textfield; }
             </div>
           </div>
         </div>
-        <div class="settings-section">
-          <div class="settings-title">Team & Access</div>
+        <div class="settings-section" id="settingsRolesSection">
+          <div class="settings-title">YouTube Roles</div>
           <div style="display:flex;flex-direction:column;gap:6px">
             <button class="btn-sm secondary" id="openModsBtn" style="display:flex;justify-content:space-between;align-items:center;width:100%;padding:10px 12px;font-size:13px">
               <span>👥 Mods</span><span id="modCount" style="font-size:12px;font-weight:400;color:var(--text-muted)">3 ›</span>
@@ -1274,7 +1338,47 @@ input[type=number] { -moz-appearance: textfield; }
             </button>
           </div>
         </div>
+        <div class="settings-section" id="settingsAccessSection">
+          <div class="settings-title">Access</div>
+          <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;line-height:1.5">Google accounts that can sign in to Chat Control, and their access level. Demo data until Google Sign-In is connected.</div>
+          <div id="accessList"></div>
+          <div id="accessAddRow" style="display:flex;gap:6px;margin-top:8px">
+            <input id="accessEmailInput" type="email" placeholder="Pre-approve email…" class="settings-text-input" onkeydown="if(event.key==='Enter')addAccess()">
+            <select id="accessRoleInput" class="slowmode-select"><option value="mod">Moderator</option><option value="host">Host</option><option value="producer">Producer</option><option value="admin">Admin</option></select>
+            <button class="btn-sm primary" onclick="addAccess()">Add</button>
+          </div>
+          <div id="accessError" style="display:none;font-size:11px;color:var(--red);margin-top:6px"></div>
+        </div>
+        <div class="settings-section" id="settingsAdminSection">
+          <div class="settings-title">Administration</div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <button class="btn-sm secondary" id="openModLogBtn" style="display:flex;justify-content:space-between;align-items:center;width:100%;padding:10px 12px;font-size:13px">
+              <span>📋 Mod Action Log</span><span id="modLogCount" style="font-size:12px;font-weight:400;color:var(--text-muted)">0 ›</span>
+            </button>
+            <div id="viewAsRow" style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-muted);padding:4px 2px">
+              <span>View site as</span>
+              <select id="viewAsSelect" class="slowmode-select">
+                <option value="">Admin (you)</option><option value="producer">Producer</option><option value="host">Host</option><option value="mod">Moderator</option>
+              </select>
+            </div>
+          </div>
+        </div>
       </div>
+    </div>
+
+    <!-- MOD ACTION LOG PANEL (admins) -->
+    <div class="panel" id="modLogPanel">
+      <div class="panel-header">
+        <button class="btn-back" id="backModLog" style="display:none">← Back</button>
+        <div class="panel-header-info" style="flex:1">
+          <div><div class="panel-title">Mod Action Log</div><div class="panel-subtitle">Every mod action, newest first</div></div>
+        </div>
+        <button class="btn-close" id="closeModLogPanel">✕</button>
+      </div>
+      <div style="padding:10px 18px;border-bottom:1px solid var(--border-subtle)">
+        <input id="modLogSearch" type="text" placeholder="Filter by user, moderator, action or reason…" class="settings-text-input" style="width:100%">
+      </div>
+      <div style="overflow-y:auto;flex:1" id="modLogList"></div>
     </div>
 
     <!-- HELP PANEL -->
@@ -1287,18 +1391,7 @@ input[type=number] { -moz-appearance: textfield; }
         <button class="btn-close" id="closeHelp">✕</button>
       </div>
       <div style="overflow-y:auto;flex:1;padding:16px 20px">
-        <div style="display:flex;flex-direction:column;gap:14px">
-          <div class="help-item"><div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:3px">📌 Pinning Messages</div><div style="font-size:12px;color:var(--text-muted)">Click Pin on any message to display it on stream in the chat pin overlay. Only one message can be pinned at a time. Click Clear to remove it.</div></div>
-          <div class="help-item"><div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:3px">👤 Username Panel</div><div style="font-size:12px;color:var(--text-muted)">Click any username to open a panel showing all their messages this session, their mod history, and known aliases.</div></div>
-          <div class="help-item"><div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:3px">🔴 Mod Actions</div><div style="font-size:12px;color:var(--text-muted)">Click Mod on any message to open the action panel. Select a reason, add optional notes, then choose Delete, Timeout, or Ban. Bans require confirmation. All actions are logged with your name.</div></div>
-          <div class="help-item"><div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:3px">⭐ Hall of Fame</div><div style="font-size:12px;color:var(--text-muted)">Save memorable messages permanently via the Mod panel. Viewable in the Hall of Fame tab.</div></div>
-          <div class="help-item"><div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:3px">🗑 Review Queue</div><div style="font-size:12px;color:var(--text-muted)">Messages containing blacklisted words are auto-deleted and appear here with surrounding context. Review and take further action if needed.</div></div>
-          <div class="help-item"><div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:3px">⚠ Keyword Flags</div><div style="font-size:12px;color:var(--text-muted)">Greylist words highlight a message yellow — no action taken. Blacklist words highlight red and auto-delete. Manage both lists in Settings.</div></div>
-          <div class="help-item"><div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:3px">🆕 New Account Badge</div><div style="font-size:12px;color:var(--text-muted)">Accounts newer than the threshold (default 30 days) show a yellow NEW badge with the account age. Useful for spotting alt accounts.</div></div>
-          <div class="help-item"><div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:3px">🐢 Slow Mode</div><div style="font-size:12px;color:var(--text-muted)">Toggle slow mode from the stream bar or Settings. Set the delay between messages per user.</div></div>
-          <div class="help-item"><div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:3px">📊 Polls</div><div style="font-size:12px;color:var(--text-muted)">Start polls from saved templates or create a new one. The slider overlay updates live as votes come in. End a poll from the Polls tab.</div></div>
-          <div class="help-item"><div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:3px">🤖 Auto-timeout (Bot)</div><div style="font-size:12px;color:var(--text-muted)">If a user pastes the same message 3+ times in 60 seconds, the bot automatically times them out and logs it. Configure in Settings.</div></div>
-        </div>
+        <div id="helpContent" style="display:flex;flex-direction:column;gap:14px"></div>
       </div>
     </div>
 
@@ -1460,10 +1553,106 @@ async function ytDeleteMessage(messageId) {
 // ---- Access control ----
 const ADMIN_PASS    = 'admin';    // change to your admin password
 const PRODUCER_PASS = 'producer'; // change to your producer password
+const HOST_PASS     = 'host';     // change to your host password
 const MOD_PASS      = 'chatmod';  // change to your mod password
-let userRole = null; // null=locked | 'mod' | 'producer' | 'admin'
+let userRole = null;   // null=locked | 'mod' | 'host' | 'producer' | 'admin'
+let viewAsRole = null; // admins only: preview the site as another role (null = own role)
 
-let pinnedId = null;
+// ---- Permissions ----
+// Mirrors the "User Permissions" tab of the planning spreadsheet. Letters = roles that have it:
+// A = Admin, P = Producer, H = Host, M = Moderator. Section rows have no key.
+// The mod guide's permissions chart is drawn from this same list.
+const PERMISSION_ROWS = [
+  ['Dashboard Access'],
+  ['Access Dashboard', 'dashboard', 'APHM'],
+  ['Connect Google Account', 'google.connect', 'APHM'],
+  ['Live Chat'],
+  ['View Live Chat Tab', 'chat.view', 'APHM'],
+  ['Delete Messages', 'chat.delete', 'APHM'],
+  ['Timeout User (Temporary)', 'chat.timeout', 'APHM'],
+  ['Ban User (Permanent)', 'chat.ban', 'APHM'],
+  ['Issue Strike', 'chat.strike', 'APHM'],
+  ['Pin & Unpin Message (YouTube Chat)', 'chat.pin', 'APH'],
+  ['Display Message & Clear Display (On Stream)', 'display', 'AP'],
+  ['Slow Mode / Members Only Controls', 'chat.controls', 'AP'],
+  ['User Profiles'],
+  ['View User Profiles', 'profile.view', 'APHM'],
+  ['Unban Users From Profile', 'profile.unban', 'APHM'],
+  ["View 'This Session'", 'profile.session', 'APHM'],
+  ["View 'Mod History'", 'profile.history', 'APHM'],
+  ["View 'Aliases'", 'profile.aliases', 'APHM'],
+  ["View 'Notes'", 'notes.view', 'APHM'],
+  ['Add Notes', 'notes.add', 'APHM'],
+  ['Edit/Delete Note Created By User', 'notes.editOwn', 'APHM'],
+  ['Edit/Delete Note Created By Anyone', 'notes.editAny', 'A'],
+  ['Add User As Moderator From Profile', 'mods.addFromProfile', 'A'],
+  ['Remove User As Moderator From Profile', 'mods.removeFromProfile', 'A'],
+  ['Review Queue'],
+  ['View Review Queue Tab', 'queue.view', 'APHM'],
+  ['Interact With Review Queue Tab', 'queue.act', 'APHM'],
+  ['Reveal Censored Words (Instance only, NOT site wide.)', 'queue.reveal', 'APHM'],
+  ['Polls'],
+  ['View Polls Tab', 'polls.view', 'APH'],
+  ['View Active Poll', 'polls.viewActive', 'APH'],
+  ['End Active Poll', 'polls.end', 'AP'],
+  ['View New Poll', 'polls.viewNew', 'AP'],
+  ['Create/Run New Poll', 'polls.runNew', 'AP'],
+  ['View Saved Templates', 'polls.viewTemplates', 'APH'],
+  ['View Template Stats', 'polls.stats', 'APH'],
+  ['Run Poll Template', 'polls.runTemplate', 'AP'],
+  ['Create Poll Template', 'polls.createTemplate', 'A'],
+  ['Edit Poll Templates', 'polls.editTemplate', 'A'],
+  ['Delete Poll Template', 'polls.deleteTemplate', 'A'],
+  ['View Recent Polls', 'polls.recent', 'APH'],
+  ['Appeals'],
+  ['View Appeals Tab', 'appeals.view', 'AP'],
+  ['Interact With Appeals', 'appeals.act', 'A'],
+  ['Hall of Fame'],
+  ['View Hall Of Fame', 'hof.view', 'APH'],
+  ['Add/Remove Hall of Fame Messages', 'hof.edit', 'APH'],
+  ['Stream'],
+  ['View Stream Embed', 'stream.view', 'APHM'],
+  ['Toggle Stream On / Off', 'stream.toggle', 'APHM'],
+  ['Chat Bar'],
+  ['View Chat Bar', 'send.view', 'APHM'],
+  ['Send Message as Own Account', 'send.own', 'APHM'],
+  ['Switch Send Account', 'send.switch', 'AP'],
+  ['Send Message as TradeifyTV', 'send.channel', 'AP'],
+  ['Settings'],
+  ['View Settings', 'settings.view', 'AP'],
+  ['Update Connected Stream', 'settings.stream', 'AP'],
+  ['View/Edit Grey and Blacklist', 'settings.words', 'AP'],
+  ['Edit New Account Warning Threshold', 'settings.newAcct', 'AP'],
+  ['Adjust Auto-Timeout Spam Options', 'settings.spam', 'AP'],
+  ['View YouTube Roles (Team & Access)', 'roles.view', 'AP'],
+  ['Add/Remove Mods from Roles Panel', 'mods.manage', 'A'],
+  ['Add/Remove Bans from Roles Panel', 'bans.manage', 'AP'],
+  ['View Access Section', 'access.view', 'AP'],
+  ['Edit Access Section', 'access.edit', 'A'],
+  ['Administration'],
+  ['View Mod Action Log', 'modlog.view', 'A'],
+  ['View As Role Ability', 'viewAs', 'A'],
+  ['Mod Guide'],
+  ['Open Mod Guide', 'guide.view', 'APHM'],
+  ['View Role Permissions', 'guide.permissions', 'A'],
+];
+const ROLE_LETTER = { admin: 'A', producer: 'P', host: 'H', mod: 'M' };
+const ROLE_LABEL  = { admin: 'Admin', producer: 'Producer', host: 'Host', mod: 'Moderator' };
+const PERMS = {};
+PERMISSION_ROWS.forEach(r => { if (r[1]) PERMS[r[1]] = r[2]; });
+
+// The role the UI is currently showing (an admin previewing another role sees that role's view)
+function effectiveRole() { return (userRole === 'admin' && viewAsRole) ? viewAsRole : userRole; }
+// can('hof.view') → true if the current (effective) role has that permission
+function can(key) {
+  const role = effectiveRole();
+  if (!role || !PERMS[key]) return false;
+  return PERMS[key].includes(ROLE_LETTER[role]);
+}
+// Name shown on log entries for panel actions (mod actions still ask for a name in the popup)
+function actorName() { return (typeof lastProducer !== 'undefined' && lastProducer) || ROLE_LABEL[userRole] || 'Unknown'; }
+
+let displayedId = null;
 let currentUserPanelMsg = null;
 let currentQueueCard = null;
 let currentQueueBlacklist = null; // trigger word when action comes from a blacklist-flagged queue item
@@ -1683,7 +1872,8 @@ function safeImgSrc(url) {
 // Convert "HH:MM" portions of a time string to 12-hr AM/PM
 function to12hr(timeStr) {
   if (!timeStr) return timeStr;
-  return timeStr.replace(/\b(\d{1,2}):(\d{2})\b/g, (_, h, m) => {
+  // Skip times that already carry AM/PM (otherwise "2:05 PM" became "2:05 AM PM")
+  return timeStr.replace(/\b(\d{1,2}):(\d{2})\b(?!\s?[AP]M)/g, (_, h, m) => {
     const hr = parseInt(h, 10);
     const suffix = hr >= 12 ? 'PM' : 'AM';
     const h12 = hr % 12 || 12;
@@ -1723,9 +1913,10 @@ function censorText(text) {
   return linkMentions(out);
 }
 
-// Global toggle handler for censor spans — works wherever they appear
+// Global toggle handler for censor spans. Each click reveals only that one instance.
+// Not in the Review Queue list itself: there, words can only be revealed inside the item's detail panel.
 document.addEventListener('click', e => {
-  if (e.target.classList.contains('blword-censor')) {
+  if (e.target.classList.contains('blword-censor') && !e.target.closest('.queue-item') && can('queue.reveal')) {
     e.target.classList.toggle('censored');
     e.target.classList.toggle('revealed');
     e.target.title = e.target.classList.contains('censored') ? 'Click to reveal' : 'Click to hide';
@@ -1773,7 +1964,7 @@ function renderChat() {
     let cls = 'chat-item';
     const isInHoF = hofItems.some(h => h.name === msg.name && h.text === msg.text);
     if (isInHoF) cls += ' is-hof';
-    if (msg.id === pinnedId) cls += ' is-pinned';
+    if (msg.id === displayedId) cls += ' is-displayed';
     if (msg.status === 'deleted') cls += ' is-deleted';
     if (msg.status === 'banned') cls += ' is-banned';
     if (msg.status === 'timed_out') cls += ' is-timed-out';
@@ -1891,26 +2082,26 @@ function renderChat() {
         actions.appendChild(btn);
       });
 
-      // Divider — only when there are actions after it (HoF/pin, producer only)
-      if (userRole !== 'mod') {
+      // Divider — only when there are actions after it (HoF/display)
+      if (can('hof.edit') || can('display')) {
         const divider = document.createElement('div');
         divider.className = 'chat-actions-divider';
         actions.appendChild(divider);
       }
 
-      // Good actions: HoF + pin
+      // Good actions: HoF + display
       const hofBtn = document.createElement('button');
       hofBtn.className = `msg-icon-btn hof${isInHoF ? ' hof-active' : ''}`;
       hofBtn.title = 'Hall of Fame';
       hofBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l4 6-10 13L2 9z"/><path d="M11 3L8 9l4 13 4-13-3-6"/><path d="M2 9h20"/></svg>`;
       hofBtn.addEventListener('click', () => openActionPopup(msg, 'hof'));
-      if (userRole !== 'mod') actions.appendChild(hofBtn);
+      if (can('hof.edit')) actions.appendChild(hofBtn);
 
-      const pinBtn = document.createElement('button');
-      pinBtn.className = 'btn-pin-sm' + (msg.id === pinnedId ? ' active' : '');
-      pinBtn.textContent = msg.id === pinnedId ? '✓ Pinned' : '📌 Pin';
-      pinBtn.addEventListener('click', () => { pinMsg(msg); renderChat(); });
-      if (userRole !== 'mod') actions.appendChild(pinBtn);
+      const displayBtn = document.createElement('button');
+      displayBtn.className = 'btn-display-sm' + (msg.id === displayedId ? ' active' : '');
+      displayBtn.textContent = msg.id === displayedId ? '✓ Displayed' : '📺 Display';
+      displayBtn.addEventListener('click', () => { displayMsg(msg); renderChat(); });
+      if (can('display')) actions.appendChild(displayBtn);
     }
 
     item.appendChild(av);
@@ -1920,21 +2111,21 @@ function renderChat() {
   });
 }
 
-// ---- Pinning ----
-function pinMsg(msg) {
-  pinnedId = msg.id;
-  const pt = document.getElementById('pinnedText');
-  const pa = document.getElementById('pinnedAvatar');
-  const _pinAvSrc = safeImgSrc(msg.avatarUrl);
-  pa.innerHTML = _pinAvSrc ? `<img src="${_pinAvSrc}" onerror="this.innerHTML='👤'">` : '👤';
+// ---- Display (show a message on stream) ----
+function displayMsg(msg) {
+  displayedId = msg.id;
+  const pt = document.getElementById('displayText');
+  const pa = document.getElementById('displayAvatar');
+  const _dispAvSrc = safeImgSrc(msg.avatarUrl);
+  pa.innerHTML = _dispAvSrc ? `<img src="${_dispAvSrc}" onerror="this.innerHTML='👤'">` : '👤';
   pt.innerHTML = `<strong>${escHtml(msg.name)}</strong>${escHtml(msg.text)}`;
 }
 
-document.getElementById('clearPinBtn').addEventListener('click', () => {
-  pinnedId = null;
-  pinnedHofIdx = null;
-  document.getElementById('pinnedText').innerHTML = '<span class="pinned-none">Nothing pinned</span>';
-  document.getElementById('pinnedAvatar').innerHTML = '👤';
+document.getElementById('clearDisplayBtn').addEventListener('click', () => {
+  displayedId = null;
+  displayedHofIdx = null;
+  document.getElementById('displayText').innerHTML = '<span class="display-empty">Nothing displayed</span>';
+  document.getElementById('displayAvatar').innerHTML = '👤';
   renderChat();
   renderHoF();
 });
@@ -1951,6 +2142,110 @@ const aliasData = {
     { name: 'DayTraderPro', avatarUrl: avatarUrl('DayTraderPro'), since: 'Oct 15 – Nov 5' },
   ],
 };
+
+// ---- Mod notes (per channel) ----
+// Free-form notes about a viewer, separate from the mod log. Keyed by channel ID.
+const userNotes = {
+  'UC0000000000000000000005': [  // CryptoKing
+    { id: 1, text: 'Keeps promoting a competitor signals group in DMs according to two viewers. Watch for links.', by: 'Sarah', time: 'Nov 18, 2026 3:42 PM', loggedAt: now - 3*24*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_nov18&t=2520s', vodTime: '42:00' },
+  ],
+};
+let noteIdCounter = 1;
+function notesKey(msg) { return msg.channelId || ('name:' + msg.name); }
+function canEditNote(note) {
+  if (can('notes.editAny')) return true;
+  return can('notes.editOwn') && !!lastProducer && note.by.toLowerCase() === lastProducer.toLowerCase();
+}
+
+function renderNotesTab(msg) {
+  const panel = document.getElementById('uptab-notes');
+  if (!panel) return;
+  panel.innerHTML = '';
+  if (!can('notes.view')) return;
+  const key = notesKey(msg);
+  const notes = userNotes[key] || [];
+
+  if (can('notes.add')) {
+    const form = document.createElement('div');
+    form.className = 'note-form';
+    form.innerHTML = `
+      <textarea id="noteText" maxlength="1000" placeholder="Add a note about this viewer…"></textarea>
+      <div class="note-form-row">
+        <input id="noteBy" class="settings-text-input" type="text" placeholder="Your name…" value="${escHtml(lastProducer)}">
+        <button class="btn-sm primary" id="noteAddBtn">Add Note</button>
+      </div>
+      <div id="noteError" style="display:none;font-size:11px;color:var(--red)"></div>`;
+    panel.appendChild(form);
+    form.querySelector('#noteAddBtn').addEventListener('click', () => {
+      const text = form.querySelector('#noteText').value.trim();
+      const by = form.querySelector('#noteBy').value.trim();
+      if (!text || !by) { showInlineError('noteError', !text ? 'Write a note first.' : 'Your name is required.'); return; }
+      lastProducer = by;
+      const vod = currentVodRef();
+      (userNotes[key] = userNotes[key] || []).unshift({ id: ++noteIdCounter, text, by, time: nowTimeStr(), loggedAt: Date.now(), vodUrl: vod ? vod.url : null, vodTime: vod ? vod.time : null });
+      logAdminAction('Note added', msg.name, msg.channelId, text.length > 80 ? text.slice(0, 80) + '…' : text);
+      renderNotesTab(msg);
+      activateUserTab('notes');
+    });
+  }
+
+  if (!notes.length) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'padding:20px;font-size:12px;color:var(--text-muted);text-align:center';
+    empty.textContent = 'No notes for this viewer yet.';
+    panel.appendChild(empty);
+    return;
+  }
+  notes.forEach((n, i) => {
+    const card = document.createElement('div');
+    card.className = 'note-card';
+    const editable = canEditNote(n);
+    card.innerHTML = `
+      <div class="note-top"><span class="note-by">${escHtml(n.by)}</span><span class="note-time">${escHtml(to12hr(n.time))}${n.edited ? ' · edited' : ''}</span></div>
+      <div class="note-text">${escHtml(n.text)}</div>
+      <div class="note-foot">
+        ${n.vodUrl ? `<a href="${escHtml(n.vodUrl)}" target="_blank" rel="noopener noreferrer">▶ VOD @ ${escHtml(n.vodTime || '')}</a>` : ''}
+        ${editable ? '<span style="margin-left:auto;display:flex;gap:10px"><button class="note-btn edit">Edit</button><button class="note-btn del">Delete</button></span>' : ''}
+      </div>`;
+    if (editable) {
+      card.querySelector('.note-btn.edit').addEventListener('click', () => {
+        const textEl = card.querySelector('.note-text');
+        textEl.innerHTML = '';
+        const ta = document.createElement('textarea');
+        ta.value = n.text;
+        ta.maxLength = 1000;
+        ta.style.cssText = 'width:100%;box-sizing:border-box;min-height:54px;padding:6px 8px;border-radius:5px;border:1px solid var(--border);background:var(--bg3);color:var(--text);font-size:12px;font-family:inherit';
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;gap:6px;justify-content:flex-end;margin-top:6px';
+        row.innerHTML = '<button class="btn-sm secondary">Cancel</button><button class="btn-sm primary">Save</button>';
+        textEl.appendChild(ta);
+        textEl.appendChild(row);
+        row.children[0].addEventListener('click', () => { renderNotesTab(msg); activateUserTab('notes'); });
+        row.children[1].addEventListener('click', () => {
+          const v = ta.value.trim();
+          if (!v) return;
+          n.text = v; n.edited = true;
+          logAdminAction('Note edited', msg.name, msg.channelId, v.length > 80 ? v.slice(0, 80) + '…' : v);
+          renderNotesTab(msg); activateUserTab('notes');
+        });
+        ta.focus();
+      });
+      card.querySelector('.note-btn.del').addEventListener('click', () => {
+        showConfirm('Delete this note?', 'This removes the note for everyone.', 'Delete', 'danger', () => {
+          notes.splice(i, 1);
+          logAdminAction('Note deleted', msg.name, msg.channelId, n.text.length > 80 ? n.text.slice(0, 80) + '…' : n.text);
+          renderNotesTab(msg); activateUserTab('notes');
+        });
+      });
+    }
+    panel.appendChild(card);
+  });
+}
+
+function activateUserTab(name) {
+  document.querySelectorAll('.up-tab').forEach(t => t.classList.toggle('active', t.dataset.uptab === name));
+  document.querySelectorAll('.up-tab-panel').forEach(p => p.classList.toggle('active', p.id === 'uptab-' + name));
+}
 
 // ---- User panel inner tab switching ----
 document.querySelectorAll('.up-tab').forEach(tab => {
@@ -1974,6 +2269,15 @@ function openUserPanel(msg) {
   const upNameEl = document.getElementById('upName');
   upNameEl.textContent = msg.name;
   upNameEl.style.color = modChannels.has(msg.channelId) ? 'var(--blue)' : '';
+  // YouTube channel link — only for real channel IDs (UC…), not handles still waiting on a lookup
+  const ytLink = document.getElementById('upYtLink');
+  if (msg.channelId && /^UC[\w-]{22}$/.test(msg.channelId)) {
+    ytLink.href = 'https://www.youtube.com/channel/' + encodeURIComponent(msg.channelId);
+    ytLink.style.display = 'inline-flex';
+  } else {
+    ytLink.removeAttribute('href');
+    ytLink.style.display = 'none';
+  }
   document.getElementById('upCount').textContent =
     userMsgs.length + ' msg' + (userMsgs.length !== 1 ? 's' : '') + ' this session · ' +
     (msg.acctAge !== '?' ? msg.acctAge + 'd old account' : 'account age unknown');
@@ -2015,14 +2319,15 @@ function openUserPanel(msg) {
   const statusBadges = document.getElementById('upStatusBadges');
   statusBadges.innerHTML = '';
   const isMod = modChannels.has(msg.channelId);
-  const isBanned = allMessages.some(m => m.channelId === msg.channelId && m.status === 'banned');
+  const isBanned = isChannelBanned(msg.channelId);
   if (isMod) {
     const b = document.createElement('span');
     b.className = 'badge-mod';
-    b.style.cssText = 'cursor:pointer;padding:2px 7px;font-size:10px';
-    b.title = 'Click to remove mod status';
+    const canRemoveMod = can('mods.removeFromProfile');
+    b.style.cssText = (canRemoveMod ? 'cursor:pointer;' : '') + 'padding:2px 7px;font-size:10px';
+    b.title = canRemoveMod ? 'Click to remove mod status' : 'Channel moderator';
     b.textContent = 'MOD';
-    b.addEventListener('click', () => {
+    if (canRemoveMod) b.addEventListener('click', () => {
       showConfirm(
         'Remove Mod Status?',
         msg.name + ' will lose moderator access on this channel.',
@@ -2030,6 +2335,7 @@ function openUserPanel(msg) {
         'danger',
         () => {
           modChannels.delete(msg.channelId);
+          logAdminAction('Removed as Mod', msg.name, msg.channelId);
           updateModCount();
           renderModsPanel();
           renderChat();
@@ -2042,31 +2348,25 @@ function openUserPanel(msg) {
   }
   if (isBanned) {
     const b = document.createElement('span');
-    b.style.cssText = 'cursor:pointer;display:inline-flex;align-items:center;gap:3px;padding:2px 7px;font-size:10px;font-weight:700;background:var(--red-dim);color:var(--red);border-radius:4px;border:1px solid rgba(252,129,129,0.3)';
-    b.title = 'Click to unban';
+    const canUnban = can('profile.unban');
+    b.style.cssText = (canUnban ? 'cursor:pointer;' : '') + 'display:inline-flex;align-items:center;gap:3px;padding:2px 7px;font-size:10px;font-weight:700;background:var(--red-dim);color:var(--red);border-radius:4px;border:1px solid rgba(252,129,129,0.3)';
+    b.title = canUnban ? 'Click to unban' : 'Banned';
     b.textContent = '🚫 Banned';
-    b.addEventListener('click', () => {
+    if (canUnban) b.addEventListener('click', () => {
       showConfirm(
         'Unban ' + msg.name + '?',
         'Their messages will be restored and they can chat again.',
         'Unban',
         'primary',
         () => {
-          const bannedMsgs = allMessages.filter(m => m.channelId === msg.channelId && m.status === 'banned');
-          bannedMsgs.forEach(m => m.status = 'normal');
-          // YouTube API: remove ban using stored banId (use first found)
-          const banId = bannedMsgs.find(m => m.ytBanId)?.ytBanId;
-          if (banId) ytUnban(banId);
-          updateBannedCount();
-          renderBannedPanel();
-          renderChat();
+          unbanChannel(msg.channelId, msg.name);
           b.remove();
         }
       );
     });
     statusBadges.appendChild(b);
   }
-  if (!isMod && !isBanned) {
+  if (!isMod && !isBanned && (can('mods.addFromProfile') || can('chat.ban'))) {
     // No status — show Manage button with dropdown
     const wrapper = document.createElement('div');
     wrapper.style.cssText = 'position:relative';
@@ -2093,6 +2393,7 @@ function openUserPanel(msg) {
         'primary',
         () => {
           modChannels.set(msg.channelId, msg.name);
+          logAdminAction('Added as Mod', msg.name, msg.channelId);
           updateModCount();
           renderModsPanel();
           renderChat();
@@ -2104,10 +2405,8 @@ function openUserPanel(msg) {
       // Reuse the full ban action popup (reason + notes + confirm)
       openActionPopup(msg, 'ban');
     });
-    const lastChild = menu.lastChild;
-    if (lastChild) lastChild.style.borderBottom = 'none';
-    menu.appendChild(addModOpt);
-    menu.appendChild(banOpt);
+    if (can('mods.addFromProfile') && msg.channelId) menu.appendChild(addModOpt);
+    if (can('chat.ban')) menu.appendChild(banOpt);
     banOpt.style.borderBottom = 'none';
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -2141,7 +2440,7 @@ function openUserPanel(msg) {
   } else {
     userMsgs.slice().reverse().forEach(m => {
       const item = document.createElement('div');
-      item.className = 'chat-item' + (m.id === pinnedId ? ' is-pinned' : '') + (m.status !== 'normal' ? ' is-deleted' : '');
+      item.className = 'chat-item' + (m.id === displayedId ? ' is-displayed' : '') + (m.status !== 'normal' ? ' is-deleted' : '');
       item.style.paddingLeft = '16px';
 
       // Message body
@@ -2162,7 +2461,7 @@ function openUserPanel(msg) {
           ban: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>`,
           hof: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l4 6-10 13L2 9z"/><path d="M11 3L8 9l4 13 4-13-3-6"/><path d="M2 9h20"/></svg>`,
         };
-        // Flat row: delete | timeout | ban | divider | hof | pin
+        // Flat row: delete | timeout | ban | divider | hof | display
         [{ svg: upSVG.delete, cls: 'delete', action: 'delete', title: 'Delete' },
          { svg: upSVG.timeout, cls: 'timeout', action: 'timeout', title: 'Timeout' },
          { svg: upSVG.ban, cls: 'ban', action: 'ban', title: 'Ban' }].forEach(ic => {
@@ -2171,26 +2470,26 @@ function openUserPanel(msg) {
           btn.addEventListener('click', () => openActionPopup(m, ic.action));
           acts.appendChild(btn);
         });
-        if (userRole !== 'mod') { const div = document.createElement('div'); div.className = 'chat-actions-divider'; acts.appendChild(div); }
+        if (can('hof.edit') || can('display')) { const div = document.createElement('div'); div.className = 'chat-actions-divider'; acts.appendChild(div); }
         const isInHofM = hofItems.some(h => h.name === m.name && h.text === m.text);
         const hb = document.createElement('button');
         hb.className = `msg-icon-btn hof${isInHofM ? ' hof-active' : ''}`; hb.title = 'Hall of Fame'; hb.innerHTML = upSVG.hof;
         hb.addEventListener('click', () => { closeActionPopup && closeActionPopup(); openActionPopup(m, 'hof'); });
-        if (userRole !== 'mod') acts.appendChild(hb);
-        if (userRole !== 'mod') {
+        if (can('hof.edit')) acts.appendChild(hb);
+        if (can('display')) {
           const pb = document.createElement('button');
-          pb.className = 'btn-pin-sm' + (m.id === pinnedId ? ' active' : '');
-          pb.textContent = m.id === pinnedId ? '✓ Pinned' : '📌 Pin';
-          pb.addEventListener('click', () => { pinMsg(m); renderChat(); pb.textContent = '✓ Pinned'; pb.className = 'btn-pin-sm active'; });
+          pb.className = 'btn-display-sm' + (m.id === displayedId ? ' active' : '');
+          pb.textContent = m.id === displayedId ? '✓ Displayed' : '📺 Display';
+          pb.addEventListener('click', () => { displayMsg(m); renderChat(); pb.textContent = '✓ Displayed'; pb.className = 'btn-display-sm active'; });
           acts.appendChild(pb);
         }
       } else {
-        // Already actioned — just show pin (producers only)
-        if (userRole !== 'mod') {
+        // Already actioned — just show display button
+        if (can('display')) {
           const pb = document.createElement('button');
-          pb.className = 'btn-pin-sm' + (m.id === pinnedId ? ' active' : '');
-          pb.textContent = m.id === pinnedId ? '✓ Pinned' : '📌 Pin';
-          pb.addEventListener('click', () => { pinMsg(m); renderChat(); pb.textContent = '✓ Pinned'; pb.className = 'btn-pin-sm active'; });
+          pb.className = 'btn-display-sm' + (m.id === displayedId ? ' active' : '');
+          pb.textContent = m.id === displayedId ? '✓ Displayed' : '📺 Display';
+          pb.addEventListener('click', () => { displayMsg(m); renderChat(); pb.textContent = '✓ Displayed'; pb.className = 'btn-display-sm active'; });
           acts.appendChild(pb);
         }
       }
@@ -2286,7 +2585,10 @@ function openUserPanel(msg) {
     aliasList.innerHTML += '<div style="padding:12px 20px;font-size:11px;color:var(--text-muted)">No previous names on record for this channel ID.</div>';
   }
 
-  // ---- Tab 4: Hall of Fame ----
+  // ---- Tab 4: Notes ----
+  renderNotesTab(msg);
+
+  // ---- Tab 5: Hall of Fame ----
   const hofList = document.getElementById('uptab-hof');
   hofList.innerHTML = '';
   hofList.style.cssText = 'padding:8px 10px';
@@ -2296,7 +2598,7 @@ function openUserPanel(msg) {
   } else {
     userHof.forEach(h => {
       const globalIdx = hofItems.indexOf(h);
-      const isPinnedEntry = pinnedHofIdx === globalIdx;
+      const isDisplayedEntry = displayedHofIdx === globalIdx;
 
       const div = document.createElement('div');
       div.className = 'hof-item';
@@ -2304,7 +2606,7 @@ function openUserPanel(msg) {
 
       // Gradient stripe
       const stripe = document.createElement('div');
-      stripe.className = 'hof-stripe' + (isPinnedEntry ? ' hof-stripe-pinned' : '');
+      stripe.className = 'hof-stripe' + (isDisplayedEntry ? ' hof-stripe-displayed' : '');
       div.appendChild(stripe);
 
       // Background gem deco (smaller for narrow panel)
@@ -2328,24 +2630,24 @@ function openUserPanel(msg) {
       div.appendChild(content);
 
       const pb = document.createElement('button');
-      pb.className = 'btn-pin-sm' + (isPinnedEntry ? ' active' : '');
+      pb.className = 'btn-display-sm' + (isDisplayedEntry ? ' active' : '');
       pb.style.cssText = 'align-self:center;flex-shrink:0;margin-right:12px';
-      pb.textContent = isPinnedEntry ? '✓ Pinned' : '📌 Pin';
+      pb.textContent = isDisplayedEntry ? '✓ Displayed' : '📺 Display';
       pb.addEventListener('click', () => {
-        if (pinnedHofIdx === globalIdx) {
-          pinnedHofIdx = null;
-          document.getElementById('pinnedText').innerHTML = '<span class="pinned-none">Nothing pinned</span>';
-          document.getElementById('pinnedAvatar').innerHTML = '👤';
+        if (displayedHofIdx === globalIdx) {
+          displayedHofIdx = null;
+          document.getElementById('displayText').innerHTML = '<span class="display-empty">Nothing displayed</span>';
+          document.getElementById('displayAvatar').innerHTML = '👤';
           renderHoF();
         } else {
-          pinHoF(globalIdx);
+          displayHoF(globalIdx);
         }
-        const nowPinned = pinnedHofIdx === globalIdx;
-        pb.className = 'btn-pin-sm' + (nowPinned ? ' active' : '');
-        pb.textContent = nowPinned ? '✓ Pinned' : '📌 Pin';
-        stripe.className = 'hof-stripe' + (nowPinned ? ' hof-stripe-pinned' : '');
+        const nowDisplayed = displayedHofIdx === globalIdx;
+        pb.className = 'btn-display-sm' + (nowDisplayed ? ' active' : '');
+        pb.textContent = nowDisplayed ? '✓ Displayed' : '📺 Display';
+        stripe.className = 'hof-stripe' + (nowDisplayed ? ' hof-stripe-displayed' : '');
       });
-      if (userRole !== 'mod') div.appendChild(pb);
+      if (can('display')) div.appendChild(pb);
       hofList.appendChild(div);
     });
   }
@@ -2401,7 +2703,7 @@ function openActionPopup(msg, action) {
     document.getElementById('popupTimeoutOpts').style.display = action === 'timeout' ? 'block' : 'none';
     document.getElementById('popupBanWarn').style.display = action === 'ban' ? 'block' : 'none';
     const strikeToggle = document.getElementById('popupStrikeToggle');
-    strikeToggle.style.display = (action === 'timeout' || action === 'delete') ? 'flex' : 'none';
+    strikeToggle.style.display = (action === 'timeout' || action === 'delete') && can('chat.strike') ? 'flex' : 'none';
     strikeChecked = false;
     document.getElementById('strikeCb').classList.remove('on');
     document.getElementById('popupStrikeToggle').classList.remove('strike-active');
@@ -2507,7 +2809,7 @@ document.getElementById('popupConfirmBtn').addEventListener('click', () => {
     if (currentModMsg.liveChatMessageId) ytDeleteMessage(currentModMsg.liveChatMessageId);
   } else if (popupAction === 'hof') {
     hofItems.unshift({ name: currentModMsg.name, channelId: currentModMsg.channelId || null, avatarUrl: currentModMsg.avatarUrl, text: currentModMsg.text, date: nowTimeStr().split(' ').slice(0,2).join(' '), vodUrl: null, vodTime: null });
-    if (pinnedHofIdx !== null) pinnedHofIdx++; // keep pinned index correct after unshift
+    if (displayedHofIdx !== null) displayedHofIdx++; // keep displayed index correct after unshift
     renderHoF();
   }
 
@@ -2746,6 +3048,7 @@ function showQueueDetail(idx) {
     openActionPopup(queueMsgRef, 'ban');
   }
 
+  if (!can('queue.act')) footer.style.display = 'none';
   document.getElementById('queueDismissBtn').addEventListener('click', showDismissConfirm);
   document.getElementById('queueTimeoutBtn').addEventListener('click', doTimeout);
   document.getElementById('queueBanBtn').addEventListener('click', doBan);
@@ -2783,38 +3086,39 @@ function renderQueue() {
       <div class="chat-avatar" style="width:30px;height:30px;font-size:12px;flex-shrink:0">${avatarHtml}</div>
       <div class="queue-item-info">
         <div class="queue-item-name">${escHtml(item.name)}</div>
-        <div class="queue-item-msg">${censorText(item.flaggedMsg)}</div>
+        <div class="queue-item-msg" title="Open to review">${censorText(item.flaggedMsg)}</div>
       </div>
       <div class="queue-item-meta">
         ${timeStr ? `<div class="queue-item-time">${timeStr}</div>` : ''}
         ${item.flagType === 'spam' ? '<span class="queue-item-tag spam">Spam</span>' : '<span class="queue-item-tag">Blacklist</span>'}
       </div>`;
+    el.querySelectorAll('.blword-censor').forEach(x => x.removeAttribute('title'));
     el.addEventListener('click', () => showQueueDetail(idx));
     list.appendChild(el);
   });
 }
 
 // ---- Hall of Fame ----
-let pinnedHofIdx = null;
+let displayedHofIdx = null;
 
-function pinHoF(idx) {
-  pinnedHofIdx = idx;
+function displayHoF(idx) {
+  displayedHofIdx = idx;
   const item = hofItems[idx];
-  const pa = document.getElementById('pinnedAvatar');
-  const pt = document.getElementById('pinnedText');
-  const _hofPinSrc = safeImgSrc(item.avatarUrl);
-  pa.innerHTML = _hofPinSrc ? `<img src="${_hofPinSrc}" onerror="this.innerHTML='👤'" style="width:100%;height:100%;object-fit:cover;border-radius:50%">` : '👤';
+  const pa = document.getElementById('displayAvatar');
+  const pt = document.getElementById('displayText');
+  const _hofDispSrc = safeImgSrc(item.avatarUrl);
+  pa.innerHTML = _hofDispSrc ? `<img src="${_hofDispSrc}" onerror="this.innerHTML='👤'" style="width:100%;height:100%;object-fit:cover;border-radius:50%">` : '👤';
   pt.innerHTML = `<span style="color:var(--gold);font-size:10px;font-weight:700;margin-right:5px">⭐ HoF</span><strong>${escHtml(item.name)}</strong> ${escHtml(item.text)}`;
   renderHoF();
 }
 
 function removeHoFItem(idx) {
-  if (pinnedHofIdx === idx) {
-    pinnedHofIdx = null;
-    document.getElementById('pinnedText').innerHTML = '<span class="pinned-none">Nothing pinned</span>';
-    document.getElementById('pinnedAvatar').innerHTML = '👤';
-  } else if (pinnedHofIdx !== null && pinnedHofIdx > idx) {
-    pinnedHofIdx--;
+  if (displayedHofIdx === idx) {
+    displayedHofIdx = null;
+    document.getElementById('displayText').innerHTML = '<span class="display-empty">Nothing displayed</span>';
+    document.getElementById('displayAvatar').innerHTML = '👤';
+  } else if (displayedHofIdx !== null && displayedHofIdx > idx) {
+    displayedHofIdx--;
   }
   hofItems.splice(idx, 1);
   renderHoF();
@@ -2830,11 +3134,11 @@ function renderHoF() {
   hofItems.forEach((item, idx) => {
     const div = document.createElement('div');
     div.className = 'hof-item';
-    const isPinned = pinnedHofIdx === idx;
+    const isDisplayed = displayedHofIdx === idx;
 
-    // Gradient left stripe — green when pinned to stream, diamond blue otherwise
+    // Gradient left stripe — green when displayed on stream, diamond blue otherwise
     const stripe = document.createElement('div');
-    stripe.className = 'hof-stripe' + (isPinned ? ' hof-stripe-pinned' : '');
+    stripe.className = 'hof-stripe' + (isDisplayed ? ' hof-stripe-displayed' : '');
     div.appendChild(stripe);
 
     // Large background gem decoration (absolute positioned)
@@ -2873,26 +3177,26 @@ function renderHoF() {
     const btns = document.createElement('div');
     btns.style.cssText = 'display:flex;flex-direction:column;gap:4px;align-self:center;flex-shrink:0;padding-right:14px';
 
-    // Pin to stream button
-    const pinBtn = document.createElement('button');
-    pinBtn.className = 'btn-pin-sm' + (isPinned ? ' active' : '');
-    pinBtn.style.cssText = 'white-space:nowrap;width:100%;justify-content:center';
-    pinBtn.textContent = isPinned ? '✓ Pinned' : '📌 Pin';
-    pinBtn.addEventListener('click', () => {
-      if (isPinned) {
-        // Unpin
-        pinnedHofIdx = null;
-        document.getElementById('pinnedText').innerHTML = '<span class="pinned-none">Nothing pinned</span>';
-        document.getElementById('pinnedAvatar').innerHTML = '👤';
+    // Display-on-stream button
+    const displayBtn = document.createElement('button');
+    displayBtn.className = 'btn-display-sm' + (isDisplayed ? ' active' : '');
+    displayBtn.style.cssText = 'white-space:nowrap;width:100%;justify-content:center';
+    displayBtn.textContent = isDisplayed ? '✓ Displayed' : '📺 Display';
+    displayBtn.addEventListener('click', () => {
+      if (isDisplayed) {
+        // Clear display
+        displayedHofIdx = null;
+        document.getElementById('displayText').innerHTML = '<span class="display-empty">Nothing displayed</span>';
+        document.getElementById('displayAvatar').innerHTML = '👤';
         renderHoF();
       } else {
-        pinHoF(idx);
+        displayHoF(idx);
       }
     });
-    if (userRole !== 'mod') btns.appendChild(pinBtn);
+    if (can('display')) btns.appendChild(displayBtn);
 
-    // Remove button — producers only
-    if (userRole === 'mod') { div.appendChild(btns); list.appendChild(div); return; }
+    // Remove button — roles with Hall of Fame edit permission
+    if (!can('hof.edit')) { div.appendChild(btns); list.appendChild(div); return; }
     const removeBtn = document.createElement('button');
     removeBtn.className = 'btn-sm danger';
     removeBtn.style.cssText = 'font-size:10px;width:100%';
@@ -2988,7 +3292,81 @@ const _origCloseAll = closeAllPanels;
 closeAllPanels = function() { _origCloseAll(); updateSettingsBtnState(); };
 document.getElementById('backSettings').addEventListener('click', popPanel);
 
-document.getElementById('helpBtn').addEventListener('click', () => pushPanel('helpPanel'));
+// ? opens the mod guide; pressing it again closes it
+document.getElementById('helpBtn').addEventListener('click', () => {
+  if (panelStack.includes('helpPanel')) { closeAllPanels(); return; }
+  renderHelp();
+  pushPanel('helpPanel');
+});
+
+// ---- Mod guide ----
+// Each entry lists the permission that unlocks it, so every role only sees help for what it can use.
+const GUIDE_ITEMS = [
+  { perm: 'chat.delete', title: '🔴 Mod Actions', body: 'Hover a chat message to see Delete, Timeout and Ban. Each one asks for your name and at least one reason, and is logged in the user\'s Mod History.' },
+  { perm: 'chat.strike', title: '✕ Strikes', body: 'Tick "Issue Strike" on a Delete or Timeout to add a strike. Active strikes show as red ✕ marks next to the name and expire after 60 days.' },
+  { perm: 'display', title: '📺 Display on Stream', body: 'Click Display on a message to show it on stream in the On Stream bar. Only one message shows at a time. Click Clear to take it down. Hall of Fame entries can be displayed too.' },
+  { perm: 'profile.view', title: '👤 User Profiles', body: 'Click any username to open their profile: This Session, Mod History, Aliases and Notes. The YouTube icon next to the name opens their channel in a new tab.' },
+  { perm: 'profile.unban', title: '🚫 Unbanning', body: 'In a banned user\'s profile, click the Banned tag and confirm to lift the ban.' },
+  { perm: 'mods.addFromProfile', title: '👑 Adding and Removing Mods', body: 'In a profile, use Manage → Add as Mod, or click the MOD tag to remove mod status.' },
+  { perm: 'notes.add', title: '📝 Notes', body: 'Use the Notes tab in a profile for anything worth remembering that is not a mod action. Each note saves your name, the date and time, and a VOD timestamp if a stream is connected. You can edit or delete your own notes.' },
+  { perm: 'notes.editAny', title: '📝 Managing Everyone\'s Notes', body: 'As an admin you can edit or delete any note.' },
+  { perm: 'queue.view', title: '🗑 Review Queue', body: 'Messages with blacklisted words are deleted automatically and land here, along with spam auto-timeouts. Open an item to see the surrounding chat and click the red bar to reveal the hidden word. The word stays hidden in the queue list itself.' },
+  { perm: 'queue.act', title: '✓ Acting on the Queue', body: 'Inside a queue item, choose Dismiss (no action), Timeout or Ban. Timeout and Ban remove the item from the queue once confirmed.' },
+  { perm: 'chat.view', title: '⚠ Keyword Flags', body: 'Greylist words highlight a message yellow and take no action. Blacklist words are hidden behind a red bar and the message is deleted automatically.' },
+  { perm: 'chat.view', title: '🆕 New Account Badge', body: 'Accounts newer than the threshold (30 days by default) show a yellow badge with the account age. Useful for spotting alt accounts.' },
+  { perm: 'chat.view', title: '🤖 Auto-timeout', body: 'Users who repeat the same message or flood chat are timed out automatically, logged as AutoMod, and added to the Review Queue.' },
+  { perm: 'hof.view', title: '💎 Hall of Fame', body: 'The Hall of Fame tab keeps memorable messages. Add one with the 💎 button on a chat message, and remove one from the Hall of Fame tab.' },
+  { perm: 'chat.controls', title: '🐢 Slow Mode and Subscribers Only', body: 'Use the switches in the stream bar. Set the slow mode delay in seconds next to its switch.' },
+  { perm: 'polls.viewActive', title: '📊 Active Poll', body: 'The Polls tab shows the running poll with live results, or "No Active Poll" when nothing is running.' },
+  { perm: 'polls.end', title: '⏹ Ending Polls', body: 'Click End Poll to close voting early. Polls also end on their own when the timer runs out.' },
+  { perm: 'polls.runNew', title: '➕ New Poll', body: 'Write a question and up to four options under New Poll and click Send Poll. One-off polls are not saved as templates and keep no stats.' },
+  { perm: 'polls.runTemplate', title: '▶ Poll Templates', body: 'Click Start on a saved template to run it. Template runs count toward that template\'s stats and appear in Recent Polls.' },
+  { perm: 'polls.createTemplate', title: '✏ Managing Templates', body: 'Create a template with + New Poll Template, or click Edit on one to change or delete it.' },
+  { perm: 'appeals.view', title: '⚖ Appeals', body: 'The Appeals tab lists unban requests from banned viewers.' },
+  { perm: 'appeals.act', title: '⚖ Deciding Appeals', body: 'Open an appeal to read the statement, check the evidence and mod log, reveal the contact email, and Approve (unbans) or Deny.' },
+  { perm: 'send.own', title: '💬 Chat Bar', body: 'Type in the box under the chat to post a message. The label shows which account you are posting as.' },
+  { perm: 'send.switch', title: '🔀 Sending As', body: 'Use the switch in the chat bar to post as the TradeifyTV channel (green) or your own account (blue).' },
+  { perm: 'stream.toggle', title: '▶ Stream Player', body: 'Click the stream title to open or close the player. It shows the stream the console is connected to.' },
+  { perm: 'settings.view', title: '⚙ Settings', body: 'Connect the stream, manage the blacklist and greylist, set the new account threshold, and tune the auto-timeout rules.' },
+  { perm: 'roles.view', title: '👥 YouTube Roles', body: 'Settings → YouTube Roles lists the channel\'s mods and banned users.' },
+  { perm: 'mods.manage', title: '👥 Managing Mods', body: 'In Mods, paste a YouTube channel link to add a mod. Click a MOD tag and confirm twice to remove one.' },
+  { perm: 'bans.manage', title: '🚫 Managing Bans', body: 'In Banned Users, paste a YouTube channel link to ban that channel. Click a Banned tag and confirm twice to lift a ban.' },
+  { perm: 'access.view', title: '🔑 Access', body: 'Settings → Access lists the Google accounts that can sign in to Chat Control and their access level.' },
+  { perm: 'access.edit', title: '🔑 Managing Access', body: 'Pre-approve an email with an access level so that person can sign in, change anyone\'s level, or remove access.' },
+  { perm: 'modlog.view', title: '📋 Mod Action Log', body: 'Settings → Administration → Mod Action Log shows every mod action in one timestamped list, including mod, ban, access and note changes. Use the filter box to search.' },
+  { perm: 'viewAs', title: '👁 View As Role', body: 'Settings → Administration → View site as lets you preview the dashboard as a Producer, Host or Moderator. Click Back to Admin in the purple bar to return.' },
+];
+
+function renderHelp() {
+  const wrap = document.getElementById('helpContent');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  const role = effectiveRole();
+  if (role) {
+    const who = document.createElement('div');
+    who.style.cssText = 'font-size:11px;color:var(--text-muted)';
+    who.textContent = 'Showing help for: ' + ROLE_LABEL[role];
+    wrap.appendChild(who);
+  }
+  GUIDE_ITEMS.filter(it => can(it.perm)).forEach(it => {
+    const d = document.createElement('div');
+    d.className = 'help-item';
+    d.innerHTML = '<div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:3px"></div><div style="font-size:12px;color:var(--text-muted)"></div>';
+    d.children[0].textContent = it.title;
+    d.children[1].textContent = it.body;
+    wrap.appendChild(d);
+  });
+  if (can('guide.permissions')) {
+    const det = document.createElement('details');
+    det.className = 'help-item guide-collapse';
+    const head = '<tr><th>Permission</th><th>Admin</th><th>Producer</th><th>Host</th><th>Mod</th></tr>';
+    const rows = PERMISSION_ROWS.map(r => r[1]
+      ? `<tr><td>${escHtml(r[0])}</td>${['A','P','H','M'].map(l => `<td class="ck">${r[2].includes(l) ? '✓' : ''}</td>`).join('')}</tr>`
+      : `<tr class="sec"><td colspan="5">${escHtml(r[0])}</td></tr>`).join('');
+    det.innerHTML = `<summary>🔐 Role Permissions (admins only)</summary><table class="perm-chart"><thead>${head}</thead><tbody>${rows}</tbody></table>`;
+    wrap.appendChild(det);
+  }
+}
 document.getElementById('closeHelp').addEventListener('click', closeAllPanels);
 document.getElementById('backHelp').addEventListener('click', popPanel);
 
@@ -3013,6 +3391,15 @@ document.getElementById('openBannedBtn').addEventListener('click', () => {
   renderBannedPanel();
   pushPanel('bannedPanel');
 });
+document.getElementById('openModLogBtn').addEventListener('click', () => {
+  if (!can('modlog.view')) return;
+  renderModLogPanel();
+  pushPanel('modLogPanel');
+});
+document.getElementById('closeModLogPanel').addEventListener('click', closeAllPanels);
+document.getElementById('backModLog').addEventListener('click', popPanel);
+document.getElementById('modLogSearch').addEventListener('input', renderModLogPanel);
+document.getElementById('viewAsSelect').addEventListener('change', e => setViewAs(e.target.value || null));
 
 // slowToggle — dim text when off, white when on
 function updateSlowColors() {
@@ -3158,9 +3545,60 @@ function updateModCount() {
   if (el) el.textContent = modChannels.size + ' ›';
 }
 function updateBannedCount() {
-  const n = new Set(allMessages.filter(m => m.status === 'banned').map(m => m.channelId)).size;
+  const n = bannedChannelList().length;
   const el = document.getElementById('bannedCount');
   if (el) el.textContent = n + ' ›';
+}
+
+// ---- Channel link parsing (used to add mods and bans by YouTube link) ----
+// Accepts youtube.com/channel/UC…, youtube.com/@handle, a bare UC… ID, an @handle,
+// or the exact name of someone who has chatted this session.
+function parseChannelInput(raw) {
+  const val = (raw || '').trim();
+  if (!val) return null;
+  const known = id => allMessages.find(m => m.channelId === id);
+  if (/^UC[\w-]{22}$/.test(val)) { const k = known(val); return { channelId: val, name: k ? k.name : val }; }
+  let u = null;
+  try { u = new URL(/^https?:\/\//i.test(val) ? val : 'https://' + val); } catch (e) { u = null; }
+  if (u && /(^|\.)youtube\.com$/i.test(u.hostname)) {
+    const parts = u.pathname.split('/').filter(Boolean);
+    if (parts[0] === 'channel' && /^UC[\w-]{22}$/.test(parts[1] || '')) {
+      const k = known(parts[1]); return { channelId: parts[1], name: k ? k.name : parts[1] };
+    }
+    if (parts[0] && parts[0].startsWith('@')) {
+      // A handle still needs a YouTube API lookup to get the permanent channel ID
+      return { channelId: 'handle:' + parts[0].toLowerCase(), name: decodeURIComponent(parts[0]), needsLookup: true };
+    }
+    if ((parts[0] === 'c' || parts[0] === 'user') && parts[1]) {
+      return { channelId: 'handle:' + parts[1].toLowerCase(), name: decodeURIComponent(parts[1]), needsLookup: true };
+    }
+    return { error: 'That YouTube link is not a channel link. Use youtube.com/@name or youtube.com/channel/UC…' };
+  }
+  if (/^@[\w.-]+$/.test(val)) return { channelId: 'handle:' + val.toLowerCase(), name: val, needsLookup: true };
+  const m = allMessages.find(x => x.name.toLowerCase() === val.toLowerCase());
+  if (m) return { channelId: m.channelId, name: m.name };
+  return { error: 'Paste a YouTube channel link (youtube.com/@name or youtube.com/channel/UC…).' };
+}
+function showInlineError(id, text) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = text || '';
+  el.style.display = text ? 'block' : 'none';
+}
+
+// Two-step confirmation used for removing mods and bans from the YouTube Roles panels
+function showDoubleConfirm(first, second, onOk) {
+  showConfirm(first.title, first.body, first.ok, first.cls, () => {
+    showConfirm(second.title, second.body, second.ok, second.cls, onOk);
+  });
+}
+
+// ---- Admin log (actions that are not tied to a chat message: mods, access, notes, appeals) ----
+const adminLog = [];
+function logAdminAction(action, target, channelId, detail) {
+  adminLog.unshift({ action, name: target || '', channelId: channelId || '', by: actorName(), time: nowTimeStr(), loggedAt: Date.now(), notes: detail || '', isAdmin: true });
+  updateModLogCount();
+  if (panelStack.includes('modLogPanel')) renderModLogPanel();
 }
 
 // ---- Mods panel ----
@@ -3169,8 +3607,11 @@ function renderModsPanel() {
   if (!list) return;
   list.innerHTML = '';
   updateModCount();
+  const canManage = can('mods.manage');
+  const addRow = document.getElementById('modsAddRow');
+  if (addRow) addRow.style.display = canManage ? 'flex' : 'none';
   if (!modChannels.size) {
-    list.innerHTML = '<div style="padding:24px 20px;font-size:12px;color:var(--text-muted);text-align:center">No mods yet. Add a username above.</div>';
+    list.innerHTML = `<div style="padding:24px 20px;font-size:12px;color:var(--text-muted);text-align:center">No mods yet.${canManage ? ' Paste a channel link above.' : ''}</div>`;
     return;
   }
   modChannels.forEach((name, channelId) => {
@@ -3188,12 +3629,29 @@ function renderModsPanel() {
     av.innerHTML = _modAvSrc ? `<img src="${_modAvSrc}" style="width:100%;height:100%;object-fit:cover" onerror="this.parentNode.innerHTML='👤'">` : '👤';
     const info = document.createElement('div');
     info.style.cssText = 'flex:1;min-width:0';
+    const pending = String(channelId).startsWith('handle:');
     info.innerHTML = `<div style="font-size:13px;font-weight:700;color:var(--blue)">${escHtml(name)}</div>
-      <div style="font-size:11px;color:var(--text-muted)">Channel Moderator</div>`;
+      <div style="font-size:11px;color:var(--text-muted)">${pending ? 'Channel ID looked up once YouTube is connected' : 'Channel Moderator'}</div>`;
     const badge = document.createElement('span');
     badge.className = 'badge-mod';
-    badge.style.cssText = 'font-size:10px;padding:2px 7px';
+    badge.style.cssText = 'font-size:10px;padding:2px 7px' + (canManage ? ';cursor:pointer' : '');
     badge.textContent = 'MOD';
+    if (canManage) {
+      badge.title = 'Click to remove this moderator';
+      badge.addEventListener('click', e => {
+        e.stopPropagation();
+        showDoubleConfirm(
+          { title: 'Remove ' + name + ' as Mod?', body: 'They will lose moderator status on the channel.', ok: 'Remove', cls: 'danger' },
+          { title: 'Are you sure?', body: 'Confirm again to remove ' + name + ' as a moderator.', ok: 'Yes, remove', cls: 'danger' },
+          () => {
+            modChannels.delete(channelId);
+            logAdminAction('Removed as Mod', name, channelId, 'From the YouTube Roles panel');
+            renderModsPanel();
+            renderChat();
+          }
+        );
+      });
+    }
     row.appendChild(av);
     row.appendChild(info);
     row.appendChild(badge);
@@ -3202,37 +3660,86 @@ function renderModsPanel() {
 }
 
 window.applyStreamUrl = function() {
+  if (!can('settings.stream')) return;
   const val = document.getElementById('streamUrlInput').value.trim();
   const label = document.getElementById('streamConnectedLabel');
   if (!val) { label.style.display = 'none'; return; }
   label.style.display = 'block';
-  // Extract a display-friendly name from the URL
-  try {
-    const u = new URL(val);
-    const parts = u.pathname.split('/').filter(Boolean);
-    const name = parts[parts.length - 1] || u.hostname;
-    label.textContent = '✓ Connected to: ' + name;
-  } catch(e) {
-    label.textContent = '✓ Connected to custom stream';
+  const videoId = parseVideoId(val);
+  if (videoId) {
+    connectStream(videoId, 'manual');
+    label.style.color = 'var(--accent)';
+    label.textContent = '✓ Connected to stream ' + videoId + '. The player at the top now shows it.';
+  } else {
+    label.style.color = 'var(--yellow)';
+    label.textContent = 'That looks like a channel link, not a video. Paste the live stream link (youtube.com/watch?v=… or youtube.com/live/…). Finding the live stream from a channel needs the YouTube API.';
   }
 };
 const streamUrlEl = document.getElementById('streamUrlInput');
 if (streamUrlEl) streamUrlEl.addEventListener('keydown', e => { if (e.key === 'Enter') applyStreamUrl(); });
 
 window.addMod = function() {
+  if (!can('mods.manage')) return;
   const input = document.getElementById('newModName');
-  const val = input.value.trim();
-  if (!val) return;
-  const refMsg = allMessages.find(m => m.name === val);
-  if (refMsg) {
-    modChannels.set(refMsg.channelId, refMsg.name);
-  } else {
-    // Not in current session — provisional key; real YouTube integration uses channelId from API
-    modChannels.set('manual:' + val, val);
-  }
+  const parsed = parseChannelInput(input.value);
+  if (!parsed) return;
+  if (parsed.error) { showInlineError('modsAddError', parsed.error); return; }
+  if (modChannels.has(parsed.channelId)) { showInlineError('modsAddError', parsed.name + ' is already a mod.'); return; }
+  showInlineError('modsAddError', '');
+  modChannels.set(parsed.channelId, parsed.name);
+  logAdminAction('Added as Mod', parsed.name, parsed.channelId, 'From the YouTube Roles panel');
   input.value = '';
   renderModsPanel();
   renderChat();
+};
+
+// ---- Bans ----
+// Bans added from the Banned Users panel for channels that may not have chatted this session
+const manualBans = new Map(); // channelId → { name, by, time }
+
+function bannedChannelList() {
+  const ids = new Set(allMessages.filter(m => m.status === 'banned').map(m => m.channelId));
+  manualBans.forEach((_, id) => ids.add(id));
+  return [...ids].filter(Boolean);
+}
+function isChannelBanned(channelId) {
+  if (!channelId) return false;
+  return manualBans.has(channelId) || allMessages.some(m => m.channelId === channelId && m.status === 'banned');
+}
+
+// Lift a ban for one channel only: restores that channel's messages and sends that channel's own ban ID
+function unbanChannel(channelId, name) {
+  const bannedMsgs = allMessages.filter(m => m.channelId === channelId && m.status === 'banned');
+  bannedMsgs.forEach(m => m.status = 'normal');
+  const manual = manualBans.get(channelId);
+  const banId = bannedMsgs.find(m => m.ytBanId)?.ytBanId || (manual && manual.ytBanId);
+  if (banId) ytUnban(banId);
+  manualBans.delete(channelId);
+  modLog.unshift({ name: name || channelId, channelId: channelId || '', action: 'Unbanned', reason: 'Unbanned by moderator', notes: '', by: actorName(), time: nowTimeStr(), date: nowTimeStr().split(' ').slice(0,2).join(' '), msg: '', isStrike: false, vodUrl: null, vodTime: null, loggedAt: Date.now() });
+  updateBannedCount();
+  renderBannedPanel();
+  renderChat();
+  updateModLogCount();
+}
+
+window.addBanFromPanel = function() {
+  if (!can('bans.manage')) return;
+  const input = document.getElementById('newBanInput');
+  const parsed = parseChannelInput(input.value);
+  if (!parsed) return;
+  if (parsed.error) { showInlineError('bansAddError', parsed.error); return; }
+  if (isChannelBanned(parsed.channelId)) { showInlineError('bansAddError', parsed.name + ' is already banned.'); return; }
+  showInlineError('bansAddError', '');
+  const entry = { name: parsed.name, by: actorName(), time: nowTimeStr(), ytBanId: null };
+  manualBans.set(parsed.channelId, entry);
+  allMessages.filter(m => m.channelId === parsed.channelId).forEach(m => { m.status = 'banned'; });
+  modLog.unshift({ name: parsed.name, channelId: parsed.channelId, action: 'Banned', reason: 'Added from the Banned Users panel', notes: '', by: actorName(), time: nowTimeStr(), date: nowTimeStr().split(' ').slice(0,2).join(' '), msg: '', isStrike: false, vodUrl: null, vodTime: null, loggedAt: Date.now() });
+  // YouTube API: only real channel IDs can be banned; handles need a lookup first
+  if (!parsed.needsLookup) ytBan(parsed.channelId).then(banId => { if (banId) entry.ytBanId = banId; });
+  input.value = '';
+  renderBannedPanel();
+  renderChat();
+  updateModLogCount();
 };
 
 // ---- Banned panel ----
@@ -3241,21 +3748,25 @@ function renderBannedPanel() {
   if (!list) return;
   list.innerHTML = '';
   updateBannedCount();
-  const bannedChannelIds = [...new Set(allMessages.filter(m => m.status === 'banned').map(m => m.channelId))];
+  const canManage = can('bans.manage');
+  const addRow = document.getElementById('bansAddRow');
+  if (addRow) addRow.style.display = canManage ? 'flex' : 'none';
+  const bannedChannelIds = bannedChannelList();
   if (!bannedChannelIds.length) {
     list.innerHTML = '<div style="padding:24px 20px;font-size:12px;color:var(--text-muted);text-align:center">No banned users</div>';
     return;
   }
   bannedChannelIds.forEach(cid => {
-    const msg = allMessages.find(m => m.channelId === cid && m.status === 'banned');
-    const name = msg ? msg.name : cid;
+    const msg = allMessages.find(m => m.channelId === cid && m.status === 'banned') || allMessages.find(m => m.channelId === cid);
+    const manual = manualBans.get(cid);
+    const name = msg ? msg.name : (manual ? manual.name : cid);
     const logEntry = modLog.find(e => e.channelId === cid && e.action === 'Banned');
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:11px 18px;border-bottom:1px solid var(--border-subtle);cursor:pointer;transition:background 0.1s';
     row.addEventListener('mouseenter', () => { row.style.background = 'rgba(255,255,255,0.03)'; });
     row.addEventListener('mouseleave', () => { row.style.background = ''; });
     row.addEventListener('click', () => {
-      const refMsg = msg || { name, avatarUrl: avatarUrl(name), acctAge: '?' };
+      const refMsg = msg || { name, channelId: cid, avatarUrl: avatarUrl(name), acctAge: '?' };
       openUserPanel(refMsg);
     });
     const av = document.createElement('div');
@@ -3267,11 +3778,138 @@ function renderBannedPanel() {
     info.innerHTML = `<div style="font-size:13px;font-weight:700;color:var(--text)">${escHtml(name)}</div>
       ${logEntry ? `<div style="font-size:10px;color:var(--text-muted)">${escHtml(logEntry.reason)} · by ${escHtml(logEntry.by)}</div>` : '<div style="font-size:10px;color:var(--text-muted)">Banned</div>'}`;
     const badge = document.createElement('span');
-    badge.style.cssText = 'font-size:10px;font-weight:700;padding:2px 7px;background:var(--red-dim);color:var(--red);border-radius:4px;border:1px solid rgba(252,129,129,0.3);flex-shrink:0';
+    badge.style.cssText = 'font-size:10px;font-weight:700;padding:2px 7px;background:var(--red-dim);color:var(--red);border-radius:4px;border:1px solid rgba(252,129,129,0.3);flex-shrink:0' + (canManage ? ';cursor:pointer' : '');
     badge.textContent = '🚫 Banned';
+    if (canManage) {
+      badge.title = 'Click to remove this ban';
+      badge.addEventListener('click', e => {
+        e.stopPropagation();
+        showDoubleConfirm(
+          { title: 'Unban ' + name + '?', body: 'They will be able to chat again.', ok: 'Unban', cls: 'primary' },
+          { title: 'Are you sure?', body: 'Confirm again to lift the ban on ' + name + '.', ok: 'Yes, unban', cls: 'primary' },
+          () => unbanChannel(cid, name)
+        );
+      });
+    }
     row.appendChild(av);
     row.appendChild(info);
     row.appendChild(badge);
+    list.appendChild(row);
+  });
+}
+
+// ---- Access (Google accounts allowed to sign in) ----
+// Demo data until Google Sign-In exists. Pre-approved accounts become "Connected" on their first sign-in.
+const accessList = [
+  { name: 'Drew',  email: 'drew@example.com',  role: 'admin',    status: 'connected' },
+  { name: 'Sarah', email: 'sarah@example.com', role: 'producer', status: 'connected' },
+  { name: 'Alex',  email: 'alex@example.com',  role: 'host',     status: 'connected' },
+  { name: 'Mike',  email: 'mike@example.com',  role: 'mod',      status: 'connected' },
+];
+function renderAccessList() {
+  const list = document.getElementById('accessList');
+  if (!list) return;
+  const canEdit = can('access.edit');
+  const addRow = document.getElementById('accessAddRow');
+  if (addRow) addRow.style.display = canEdit ? 'flex' : 'none';
+  list.innerHTML = '';
+  accessList.forEach((a, i) => {
+    const row = document.createElement('div');
+    row.className = 'access-row';
+    const who = document.createElement('div');
+    who.className = 'access-who';
+    who.innerHTML = `<div class="access-name">${escHtml(a.name || a.email)}</div><div class="access-email">${escHtml(a.email)}</div>`;
+    const status = document.createElement('span');
+    status.className = 'access-status' + (a.status === 'pre' ? ' pre' : '');
+    status.textContent = a.status === 'pre' ? 'Pre-approved' : 'Connected';
+    row.appendChild(who);
+    row.appendChild(status);
+    if (canEdit) {
+      const sel = document.createElement('select');
+      sel.className = 'slowmode-select';
+      ['admin','producer','host','mod'].forEach(r => {
+        const o = document.createElement('option');
+        o.value = r; o.textContent = ROLE_LABEL[r]; if (r === a.role) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.addEventListener('change', () => {
+        const old = a.role;
+        a.role = sel.value;
+        logAdminAction('Access level changed', a.name || a.email, '', ROLE_LABEL[old] + ' → ' + ROLE_LABEL[a.role]);
+      });
+      const rm = document.createElement('button');
+      rm.className = 'access-remove';
+      rm.title = 'Remove access';
+      rm.textContent = '✕';
+      rm.addEventListener('click', () => {
+        showConfirm('Remove access?', (a.name || a.email) + ' will no longer be able to sign in to Chat Control.', 'Remove', 'danger', () => {
+          accessList.splice(i, 1);
+          logAdminAction('Access removed', a.name || a.email, '', a.email);
+          renderAccessList();
+        });
+      });
+      row.appendChild(sel);
+      row.appendChild(rm);
+    } else {
+      const lbl = document.createElement('span');
+      lbl.className = 'access-role-label';
+      lbl.textContent = ROLE_LABEL[a.role];
+      row.appendChild(lbl);
+    }
+    list.appendChild(row);
+  });
+}
+window.addAccess = function() {
+  if (!can('access.edit')) return;
+  const emailEl = document.getElementById('accessEmailInput');
+  const email = emailEl.value.trim().toLowerCase();
+  const role = document.getElementById('accessRoleInput').value;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showInlineError('accessError', 'Enter a valid email address.'); return; }
+  if (accessList.some(a => a.email === email)) { showInlineError('accessError', 'That email already has access.'); return; }
+  showInlineError('accessError', '');
+  accessList.push({ name: '', email, role, status: 'pre' });
+  logAdminAction('Access pre-approved', email, '', 'As ' + ROLE_LABEL[role]);
+  emailEl.value = '';
+  renderAccessList();
+};
+
+// ---- Mod action log (admins) ----
+function allLogEntries() {
+  return [...modLog, ...adminLog].sort((a, b) => (b.loggedAt || 0) - (a.loggedAt || 0));
+}
+function updateModLogCount() {
+  const el = document.getElementById('modLogCount');
+  if (el) el.textContent = (modLog.length + adminLog.length) + ' ›';
+}
+function renderModLogPanel() {
+  const list = document.getElementById('modLogList');
+  if (!list) return;
+  const q = (document.getElementById('modLogSearch')?.value || '').trim().toLowerCase();
+  const rows = allLogEntries().filter(e => !q || [e.name, e.by, e.action, e.reason, e.notes, e.msg].some(v => (v || '').toLowerCase().includes(q)));
+  updateModLogCount();
+  if (!rows.length) {
+    list.innerHTML = '<div style="padding:24px 20px;font-size:12px;color:var(--text-muted);text-align:center">No matching actions.</div>';
+    return;
+  }
+  list.innerHTML = '';
+  rows.forEach(e => {
+    const act = (e.action || '').toLowerCase();
+    const cls = e.isAdmin ? 'admin' : act.startsWith('unban') ? 'unban' : act.includes('ban') ? 'ban' : act.includes('timeout') ? 'timeout' : act.includes('delete') ? 'delete' : '';
+    const row = document.createElement('div');
+    row.className = 'modlog-row';
+    row.innerHTML = `
+      <div class="modlog-top">
+        <div><span class="modlog-action ${cls}">${escHtml(e.action)}</span>${e.isStrike ? ' <span class="modlog-strike">✕ Strike</span>' : ''}
+          ${e.name ? ` · <span class="modlog-target">${escHtml(e.name)}</span>` : ''}</div>
+        <span class="modlog-time">${escHtml(to12hr(e.time || ''))}</span>
+      </div>
+      <div class="modlog-meta">by ${escHtml(e.by || 'Unknown')}${e.reason ? ' · ' + escHtml(e.reason) : ''}${e.notes ? ' · ' + escHtml(e.notes) : ''}</div>
+      ${e.msg ? `<div class="modlog-quote">"${censorText(e.msg)}"</div>` : ''}`;
+    const target = row.querySelector('.modlog-target');
+    if (target) target.addEventListener('click', () => {
+      const ref = (e.channelId && allMessages.find(m => m.channelId === e.channelId)) || allMessages.find(m => m.name === e.name);
+      if (ref) openUserPanel(ref);
+    });
     list.appendChild(row);
   });
 }
@@ -3282,7 +3920,7 @@ function showConfirm(title, body, okLabel, okClass, onOk) {
   document.getElementById('confirmBody').textContent = body;
   const btn = document.getElementById('confirmOkBtn');
   btn.textContent = okLabel;
-  btn.className = 'btn-sm primary';
+  btn.className = 'btn-sm ' + (okClass === 'danger' ? 'danger' : 'primary');
   btn._onOk = onOk;
   document.getElementById('confirmOverlay').style.display = 'flex';
 }
@@ -3291,21 +3929,9 @@ function hideConfirm() {
 }
 document.getElementById('confirmOkBtn').addEventListener('click', () => {
   const fn = document.getElementById('confirmOkBtn')._onOk;
-  if (fn) fn();
   hideConfirm();
+  if (fn) fn();
 });
-
-// ---- Poll animation ----
-let bullPct = 62;
-setInterval(() => {
-  const change = Math.random() > 0.5 ? 1 : -1;
-  bullPct = Math.max(10, Math.min(90, bullPct + change));
-  const bearPct = 100 - bullPct;
-  document.getElementById('opt1pct').textContent = bullPct + '%';
-  document.getElementById('opt2pct').textContent = bearPct + '%';
-  document.getElementById('opt1bar').style.width = bullPct + '%';
-  document.getElementById('opt2bar').style.width = bearPct + '%';
-}, 1500);
 
 // ---- Timeout countdown ----
 setInterval(() => {
@@ -3352,46 +3978,52 @@ function showGoogleConnectModal() {
   document.getElementById('googleConnectClose').addEventListener('click', () => overlay.remove());
 }
 
-// ---- Send as channel / account switcher ----
+// ---- Send as channel / own account ----
+// Demo accounts per role until Google Sign-In tells us who is signed in
+const DEMO_OWN_ACCOUNT = {
+  admin:    { name: 'Drew',  acctAge: 450, channelId: 'UCmod_drew001' },
+  producer: { name: 'Sarah', acctAge: 820, channelId: 'UCmod_sarah01' },
+  host:     { name: 'Alex',  acctAge: 600, channelId: 'UCmod_alex001' },
+  mod:      { name: 'Mike',  acctAge: 310, channelId: 'UCmod_mike001' },
+};
+const CHANNEL_ACCOUNT = { name: 'TradeifyTV', acctAge: 9999, channelId: 'CHANNEL_OWNER', isChannel: true };
+
+function sendingAsChannel() {
+  const t = document.getElementById('sendAsToggle');
+  return can('send.channel') && (!can('send.switch') || (t && t.checked));
+}
+function currentSendAccount() {
+  return sendingAsChannel() ? CHANNEL_ACCOUNT : (DEMO_OWN_ACCOUNT[effectiveRole()] || DEMO_OWN_ACCOUNT.mod);
+}
+function renderSendAs() {
+  const wrap = document.getElementById('sendAsToggleWrap');
+  const nameEl = document.getElementById('sendAsName');
+  const input = document.getElementById('sendMsgInput');
+  if (!wrap || !nameEl) return;
+  wrap.style.display = can('send.switch') ? 'inline-flex' : 'none';
+  const acct = currentSendAccount();
+  nameEl.textContent = acct.name;
+  nameEl.className = 'send-as-name ' + (acct.isChannel ? 'channel' : 'self');
+  if (input) input.placeholder = 'Message chat as ' + acct.name + '…';
+  const bar = document.querySelector('.send-bar');
+  if (bar) bar.style.display = can('send.view') ? '' : 'none';
+}
+document.getElementById('sendAsToggle').addEventListener('change', renderSendAs);
+
 (function() {
   const input = document.getElementById('sendMsgInput');
   const btn = document.getElementById('sendMsgBtn');
-  const acctSelect = document.getElementById('sendAsSelect');
-
-  const modAccounts = {
-    'TradeifyTV': { acctAge: 9999, isChannel: true, channelId: 'CHANNEL_OWNER' },
-    'Drew':       { acctAge: 450,  isChannel: false, channelId: 'UCmod_drew001' },
-    'Sarah':      { acctAge: 820,  isChannel: false, channelId: 'UCmod_sarah01' },
-    'Mike':       { acctAge: 310,  isChannel: false, channelId: 'UCmod_mike001' },
-  };
-
-  function updatePlaceholder() {
-    const name = acctSelect ? acctSelect.value : 'TradeifyTV';
-    if (input) input.placeholder = name === 'TradeifyTV'
-      ? 'Message chat as the channel…'
-      : `Message chat as ${name}…`;
-  }
-
-  if (acctSelect) acctSelect.addEventListener('change', () => {
-    if (acctSelect.value === '__connect__') {
-      acctSelect.value = 'TradeifyTV'; // reset to safe default
-      showGoogleConnectModal();
-      return;
-    }
-    updatePlaceholder();
-  });
-
   function sendMsg() {
     const text = input.value.trim();
-    if (!text) return;
-    const name = acctSelect ? acctSelect.value : 'TradeifyTV';
-    const acct = modAccounts[name] || modAccounts['TradeifyTV'];
+    if (!text || !can('send.own')) return;
+    const acct = currentSendAccount();
+    // YouTube API: liveChatMessages.insert, posted with the chosen account's sign-in
     allMessages.push({
-      id: makeId(), name,
-      avatarUrl: avatarUrl(name),
+      id: makeId(), name: acct.name,
+      avatarUrl: avatarUrl(acct.name),
       text, acctAge: acct.acctAge, status: 'normal',
       timeoutEnd: null, isBot: false,
-      channelId: acct.channelId, isChannel: acct.isChannel,
+      channelId: acct.channelId, isChannel: !!acct.isChannel,
       ts: Date.now(),
     });
     input.value = '';
@@ -3571,9 +4203,9 @@ function renderTemplates() {
     row.innerHTML = `
       <div class="saved-poll-name">${escHtml(t.name)}</div>
       <div class="saved-poll-count">${t.runs} run${t.runs !== 1 ? 's' : ''}</div>
-      ${userRole === 'admin' ? `<button class="btn-sm secondary" style="font-size:10px;padding:4px 8px;display:inline-flex;align-items:center;gap:4px" data-edit="${t.id}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>Edit</button>` : ''}
-      <button class="btn-sm secondary" style="font-size:10px;padding:4px 8px;display:inline-flex;align-items:center;gap:4px" data-stats="${t.id}" title="View combined stats"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Stats</button>
-      <button class="btn-sm primary" style="font-size:10px;padding:4px 10px">▶ Start</button>`;
+      ${can('polls.editTemplate') ? `<button class="btn-sm secondary" style="font-size:10px;padding:4px 8px;display:inline-flex;align-items:center;gap:4px" data-edit="${t.id}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>Edit</button>` : ''}
+      ${can('polls.stats') ? `<button class="btn-sm secondary" style="font-size:10px;padding:4px 8px;display:inline-flex;align-items:center;gap:4px" data-stats="${t.id}" title="View combined stats"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Stats</button>` : ''}
+      ${can('polls.runTemplate') ? `<button class="btn-sm primary" style="font-size:10px;padding:4px 10px" data-start="${t.id}">▶ Start</button>` : ''}`;
     wrap.appendChild(row);
 
     // Edit form
@@ -3678,9 +4310,9 @@ function renderTemplates() {
       renderTemplates();
     });
   });
-  // Show/hide new template button — admin only
+  // Show/hide new template button
   const newBtn = document.getElementById('newTemplateBtn');
-  if (newBtn) newBtn.style.display = userRole === 'admin' ? '' : 'none';
+  if (newBtn) newBtn.style.display = can('polls.createTemplate') ? '' : 'none';
 }
 
 function buildEditFormHTML(t) {
@@ -3696,7 +4328,7 @@ function buildEditFormHTML(t) {
     <div class="poll-edit-opts">${optsHTML}</div>
     <button class="poll-edit-add-opt" data-tpl="${t.id}" style="${t.options.length >= 4 ? 'display:none' : ''}">+ Add option</button>
     <div class="poll-edit-actions">
-      <button class="btn-sm danger poll-edit-delete" data-tpl="${t.id}" style="margin-right:auto">Delete</button>
+      ${can('polls.deleteTemplate') ? `<button class="btn-sm danger poll-edit-delete" data-tpl="${t.id}" style="margin-right:auto">Delete</button>` : '<span style="margin-right:auto"></span>'}
       <button class="btn-sm secondary poll-edit-cancel" data-tpl="${t.id}">Cancel</button>
       <button class="btn-sm primary poll-edit-save" data-tpl="${t.id}">Save</button>
     </div>`;
@@ -3710,6 +4342,153 @@ document.getElementById('newTemplateBtn').addEventListener('click', () => {
   const f = document.getElementById('tpl-form-' + id);
   if (f) f.querySelector('.poll-edit-input').focus();
 });
+
+// ---- Active poll ----
+// source: 'template' (counts toward template stats and Recent Polls) or 'oneoff' (nothing saved)
+let activePoll = {
+  q: 'Bull or Bear on SPY today?', source: 'template', templateId: 1,
+  options: [{ label: '🐂 Bull', votes: 153 }, { label: '🐻 Bear', votes: 94 }],
+  startedAt: Date.now() - 2 * 60000, durationMs: 5 * 60000,
+};
+
+function startPoll(poll) {
+  activePoll = Object.assign({ startedAt: Date.now() }, poll);
+  // YouTube API: polls are sent with liveChatMessages.insert (pollDetails) once YouTube is connected
+  renderActivePoll();
+}
+
+function endActivePoll() {
+  if (!activePoll) return;
+  const p = activePoll;
+  activePoll = null;
+  if (p.source === 'template') {
+    const total = p.options.reduce((n, o) => n + o.votes, 0);
+    const d = new Date();
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const dateLabel = months[d.getMonth()] + ' ' + d.getDate();
+    recentPollsData.push({
+      id: 'r' + Date.now(), q: p.q, date: dateLabel, ts: Date.now(), votes: total,
+      options: p.options.map(o => ({ label: o.label, votes: o.votes, pct: total ? Math.round(o.votes / total * 100) : 0 })),
+    });
+    const tpl = savedTemplates.find(t => t.id === p.templateId);
+    if (tpl) { tpl.runs = (tpl.runs || 0) + 1; tpl.lastRun = dateLabel; }
+    renderTemplates();
+    renderRecentPolls();
+  }
+  renderActivePoll();
+}
+
+function pollRemainingLabel(p) {
+  const rem = Math.max(0, p.startedAt + p.durationMs - Date.now());
+  const m = Math.floor(rem / 60000), sec = Math.floor((rem % 60000) / 1000);
+  return m ? `${m}m ${sec}s remaining` : `${sec}s remaining`;
+}
+
+function renderActivePoll() {
+  const box = document.getElementById('activePollBox');
+  if (!box) return;
+  if (!activePoll) {
+    box.innerHTML = '<div class="poll-empty">No Active Poll</div>';
+    return;
+  }
+  const p = activePoll;
+  const total = p.options.reduce((n, o) => n + o.votes, 0);
+  const colors = ['var(--accent)', 'var(--red)', 'var(--blue)', 'var(--yellow)'];
+  box.innerHTML = `
+    <div class="active-poll-card">
+      <div class="poll-q">${escHtml(p.q)}${p.source === 'oneoff' ? ' <span style="font-size:10px;font-weight:600;color:var(--text-muted);margin-left:6px">ONE-OFF</span>' : ''}</div>
+      ${p.options.map((o, i) => {
+        const pct = total ? Math.round(o.votes / total * 100) : 0;
+        return `<div class="poll-option">
+          <div class="poll-option-label"><span>${escHtml(o.label)}</span><span>${pct}%</span></div>
+          <div class="poll-bar-bg"><div class="poll-bar-fill" style="width:${pct}%;background:${colors[i % colors.length]}"></div></div>
+        </div>`;
+      }).join('')}
+      <div class="poll-actions">
+        ${can('polls.end') ? '<button class="btn-sm danger" id="endPollBtn">End Poll</button>' : ''}
+        <span style="font-size:11px;color:var(--text-muted);align-self:center" id="activePollMeta">${total} votes · ${pollRemainingLabel(p)}</span>
+      </div>
+    </div>`;
+  const endBtn = document.getElementById('endPollBtn');
+  if (endBtn) endBtn.addEventListener('click', () => {
+    showConfirm('End this poll?', 'Voting closes now and the final results are shown in chat.', 'End Poll', 'danger', endActivePoll);
+  });
+}
+
+// Demo vote feed + countdown (real votes come from YouTube once connected)
+setInterval(() => {
+  if (!activePoll) return;
+  if (Date.now() >= activePoll.startedAt + activePoll.durationMs) { endActivePoll(); return; }
+  if (Math.random() < 0.7) {
+    const o = activePoll.options[Math.floor(Math.random() * activePoll.options.length)];
+    o.votes += 1 + Math.floor(Math.random() * 3);
+  }
+  if (document.getElementById('tab-polls')?.classList.contains('active')) renderActivePoll();
+}, 1500);
+
+// ---- New Poll (one-off) ----
+function renderNewPollForm() {
+  const optsWrap = document.getElementById('newPollOpts');
+  if (!optsWrap || optsWrap.children.length) return; // keep whatever the user has typed
+  for (let i = 0; i < 2; i++) addNewPollOption();
+}
+function addNewPollOption() {
+  const optsWrap = document.getElementById('newPollOpts');
+  const n = optsWrap.children.length;
+  if (n >= 4) return;
+  const row = document.createElement('div');
+  row.className = 'poll-edit-opt-row';
+  row.innerHTML = `<input class="poll-edit-input" type="text" maxlength="35" placeholder="Option ${n + 1}…"><button class="poll-edit-opt-remove" title="Remove">×</button>`;
+  row.querySelector('.poll-edit-opt-remove').addEventListener('click', () => {
+    if (optsWrap.children.length <= 2) return; // a poll needs at least two options
+    row.remove();
+    document.getElementById('newPollAddOpt').style.display = '';
+  });
+  optsWrap.appendChild(row);
+  document.getElementById('newPollAddOpt').style.display = optsWrap.children.length >= 4 ? 'none' : '';
+}
+document.getElementById('newPollAddOpt').addEventListener('click', addNewPollOption);
+document.getElementById('newPollStartBtn').addEventListener('click', () => {
+  if (!can('polls.runNew')) return;
+  const q = document.getElementById('newPollQuestion').value.trim();
+  const opts = [...document.querySelectorAll('#newPollOpts input')].map(i => i.value.trim()).filter(Boolean);
+  if (!q) { showInlineError('newPollError', 'Enter a question.'); return; }
+  if (opts.length < 2) { showInlineError('newPollError', 'Enter at least two options.'); return; }
+  showInlineError('newPollError', '');
+  const go = () => {
+    startPoll({ q, source: 'oneoff', options: opts.map(label => ({ label, votes: 0 })), durationMs: parseInt(document.getElementById('newPollDuration').value) * 60000 });
+    document.getElementById('newPollQuestion').value = '';
+    document.getElementById('newPollOpts').innerHTML = '';
+    renderNewPollForm();
+  };
+  if (activePoll) showConfirm('Replace the active poll?', 'The current poll ends now and this one starts.', 'Send Poll', 'primary', () => { endActivePoll(); go(); });
+  else go();
+});
+
+// Start a saved template (Start buttons are rendered by renderTemplates)
+document.getElementById('savedTemplatesList').addEventListener('click', e => {
+  const btn = e.target.closest('[data-start]');
+  if (!btn || !can('polls.runTemplate')) return;
+  const t = savedTemplates.find(x => x.id === parseInt(btn.dataset.start));
+  if (!t || !t.options.filter(Boolean).length) return;
+  const go = () => startPoll({ q: t.name, source: 'template', templateId: t.id, options: t.options.filter(Boolean).map(label => ({ label, votes: 0 })), durationMs: 3 * 60000 });
+  if (activePoll) showConfirm('Replace the active poll?', 'The current poll ends now and "' + t.name + '" starts.', 'Start', 'primary', () => { endActivePoll(); go(); });
+  else go();
+});
+
+function renderPollsTab() {
+  const show = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; };
+  show('activePollSection', can('polls.viewActive'));
+  show('newPollSection', can('polls.viewNew'));
+  show('templatesSection', can('polls.viewTemplates'));
+  show('recentPollsSection', can('polls.recent'));
+  const startBtn = document.getElementById('newPollStartBtn');
+  if (startBtn) startBtn.style.display = can('polls.runNew') ? '' : 'none';
+  renderActivePoll();
+  renderNewPollForm();
+  renderTemplates();
+  renderRecentPolls();
+}
 
 // ---- Auto-process blacklisted messages on load ----
 // Any message containing a blacklisted word is auto-deleted and sent to the review queue.
@@ -3873,7 +4652,7 @@ function renderAppeals() {
 
   const pending  = appealRequests.filter(a => a.status === 'pending');
   const resolved = appealRequests.filter(a => a.status !== 'pending');
-  const clickable = userRole === 'admin';
+  const clickable = can('appeals.act');
 
   function appealItemHTML(a) {
     const initials = a.name.match(/\b\w/g).slice(0,2).join('').toUpperCase();
@@ -4095,25 +4874,140 @@ function showAppealDetail(id) {
 renderAppeals();
 
 // ---- Stream embed toggle ----
+// The player shows whichever stream the console is connected to. Today that is a link pasted in
+// Settings → Stream Connection; auto-detect (YouTube API or RSS) will call connectStream() the same way.
 let _streamOpen = false;
-let _streamIframeInjected = false;
-const _STREAM_VIDEO_ID = 'jNQXAC9IVRw'; // replaced when linked to a live stream via Find Live
+let streamVideoId = null;      // YouTube video ID of the connected live stream
+let streamConnectedAt = null;  // when it was connected (used for VOD timestamps until the API gives real ones)
+let streamSource = null;       // 'manual' | 'api' | 'rss'
+let _embeddedVideoId = null;
+
+// Pull a video ID out of any common YouTube video link: watch?v=, youtu.be/, /live/, /embed/, /shorts/
+function parseVideoId(raw) {
+  const val = (raw || '').trim();
+  if (/^[\w-]{11}$/.test(val)) return val;
+  let u; try { u = new URL(/^https?:\/\//i.test(val) ? val : 'https://' + val); } catch (e) { return null; }
+  const host = u.hostname.replace(/^www\.|^m\./, '');
+  if (host === 'youtu.be') { const id = u.pathname.split('/')[1]; return /^[\w-]{11}$/.test(id || '') ? id : null; }
+  if (!/(^|\.)youtube\.com$/.test(host)) return null;
+  const v = u.searchParams.get('v');
+  if (v && /^[\w-]{11}$/.test(v)) return v;
+  const parts = u.pathname.split('/').filter(Boolean);
+  if (['live', 'embed', 'shorts'].includes(parts[0]) && /^[\w-]{11}$/.test(parts[1] || '')) return parts[1];
+  return null;
+}
+
+function connectStream(videoId, source) {
+  streamVideoId = videoId;
+  streamSource = source;
+  streamConnectedAt = Date.now();
+  refreshStreamPane();
+}
+
+// VOD link for "right now" on the connected stream, or null if nothing is connected
+function currentVodRef() {
+  if (!streamVideoId || !streamConnectedAt) return null;
+  const secs = Math.max(0, Math.floor((Date.now() - streamConnectedAt) / 1000));
+  const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), sec = secs % 60;
+  const time = h ? `${h}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}` : `${m}:${String(sec).padStart(2,'0')}`;
+  return { url: `https://www.youtube.com/watch?v=${encodeURIComponent(streamVideoId)}&t=${secs}s`, time };
+}
+
+function refreshStreamPane() {
+  const pane = document.getElementById('streamPane');
+  if (!pane || !_streamOpen) return;
+  if (!streamVideoId) {
+    _embeddedVideoId = null;
+    pane.innerHTML = `<div style="height:100%;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 20px;font-size:12px;color:var(--text-muted);line-height:1.6">No stream connected.${can('settings.stream') ? '<br>Paste the live stream link in Settings → Stream Connection.' : ''}</div>`;
+    return;
+  }
+  if (_embeddedVideoId === streamVideoId) return;
+  _embeddedVideoId = streamVideoId;
+  pane.innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(streamVideoId)}?autoplay=1&mute=1&modestbranding=1&rel=0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="width:100%;height:100%;border:0;display:block"></iframe>`;
+}
 
 function toggleStream() {
   const pane = document.getElementById('streamPane');
-  const pill = document.getElementById('streamStatusPill');
-  if (!pane) return;
+  if (!pane || !can('stream.toggle')) return;
   if (_streamOpen) {
     pane.style.height = '0';
     _streamOpen = false;
   } else {
-    if (!_streamIframeInjected) {
-      pane.innerHTML = `<iframe src="https://www.youtube.com/embed/${_STREAM_VIDEO_ID}?autoplay=1&mute=1&modestbranding=1&rel=0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="width:100%;height:100%;border:0;display:block"></iframe>`;
-      _streamIframeInjected = true;
-    }
-    pane.style.height = '220px';
     _streamOpen = true;
+    pane.style.height = '220px';
+    refreshStreamPane();
   }
+}
+
+// ---- Apply the current role to the whole UI ----
+// Every show/hide decision reads can(), which reads PERMISSION_ROWS above.
+function applyRoleUI() {
+  if (!userRole) return;
+  const show = (el, on, disp) => { if (el) el.style.display = on ? (disp || '') : 'none'; };
+  const tab = k => document.querySelector(`.tab[data-tab="${k}"]`);
+  show(tab('chat'), can('chat.view'));
+  show(tab('queue'), can('queue.view'));
+  show(tab('polls'), can('polls.view'));
+  show(tab('appeals'), can('appeals.view'));
+  show(tab('hof'), can('hof.view'));
+  const active = document.querySelector('.tab.active');
+  if (active && active.style.display === 'none') tab('chat').click();
+
+  show(document.getElementById('settingsBtn'), can('settings.view'));
+  show(document.getElementById('helpBtn'), can('guide.view'));
+  show(document.getElementById('clearDisplayBtn'), can('display'));
+  show(document.querySelector('.display-bar'), can('display'), 'flex');
+  document.querySelectorAll('.stream-controls .toggle-wrap').forEach(w => show(w, can('chat.controls'), 'flex'));
+  show(document.getElementById('findLiveBtn'), can('settings.stream'), 'flex');
+
+  [['settingsStreamSection','settings.stream'], ['settingsWordsSection','settings.words'],
+   ['settingsNewAcctSection','settings.newAcct'], ['settingsSpamSection','settings.spam'],
+   ['settingsRolesSection','roles.view'], ['settingsAccessSection','access.view']
+  ].forEach(([id, key]) => show(document.getElementById(id), can(key)));
+  show(document.getElementById('settingsAdminSection'), can('modlog.view') || can('viewAs'));
+  show(document.getElementById('openModLogBtn'), can('modlog.view'), 'flex');
+  show(document.getElementById('viewAsRow'), can('viewAs'), 'flex');
+
+  show(document.querySelector('.up-tab[data-uptab="hof"]'), can('hof.view'));
+  show(document.querySelector('.up-tab[data-uptab="notes"]'), can('notes.view'));
+
+  renderChat();
+  renderQueue();
+  renderHoF();
+  renderPollsTab();
+  renderAppeals();
+  renderModsPanel();
+  renderBannedPanel();
+  renderAccessList();
+  renderSendAs();
+  renderHelp();
+  updateModLogCount();
+  updateViewAsBanner();
+  if (currentUserPanelMsg && document.getElementById('userPanel').classList.contains('open')) openUserPanel(currentUserPanelMsg);
+}
+
+// ---- Admin "view as role" preview ----
+function setViewAs(role) {
+  if (userRole !== 'admin') return;
+  viewAsRole = role && role !== 'admin' ? role : null;
+  const sel = document.getElementById('viewAsSelect');
+  if (sel) sel.value = viewAsRole || '';
+  closeAllPanels();
+  applyRoleUI();
+}
+function updateViewAsBanner() {
+  let banner = document.getElementById('viewAsBanner');
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'viewAsBanner';
+    banner.className = 'view-as-banner';
+    banner.innerHTML = '<span id="viewAsBannerText"></span><button type="button" id="viewAsExit">Back to Admin</button>';
+    document.body.appendChild(banner);
+    document.getElementById('viewAsExit').addEventListener('click', () => setViewAs(null));
+  }
+  const on = userRole === 'admin' && !!viewAsRole;
+  banner.style.display = on ? 'flex' : 'none';
+  if (on) document.getElementById('viewAsBannerText').textContent = 'Viewing as ' + ROLE_LABEL[viewAsRole];
 }
 
 // ---- Login overlay ----
@@ -4178,45 +5072,18 @@ function toggleStream() {
   function attemptLogin() {
     const val = document.getElementById('loginInput').value;
     const err = document.getElementById('loginError');
-    if (val === ADMIN_PASS) {
-      userRole = 'admin';
-    } else if (val === PRODUCER_PASS) {
-      userRole = 'producer';
-    } else if (val === MOD_PASS) {
-      userRole = 'mod';
-    } else {
+    const roleByPass = { [ADMIN_PASS]: 'admin', [PRODUCER_PASS]: 'producer', [HOST_PASS]: 'host', [MOD_PASS]: 'mod' };
+    if (!roleByPass[val]) {
       err.textContent = 'Incorrect password. Try again.';
       err.style.display = 'block';
       document.getElementById('loginInput').value = '';
       document.getElementById('loginInput').focus();
       return;
     }
+    userRole = roleByPass[val];
+    viewAsRole = null;
     overlay.style.display = 'none';
-    applyModRestrictions();
-  }
-
-  function applyModRestrictions() {
-    const appealsTab = document.getElementById('appealsTab');
-    if (userRole === 'mod') {
-      // Hide Polls tab
-      const pollsTab = document.querySelector('.tab[data-tab="polls"]');
-      if (pollsTab) pollsTab.style.display = 'none';
-      // Hide Clear Pin button
-      const cpBtn = document.getElementById('clearPinBtn');
-      if (cpBtn) cpBtn.style.display = 'none';
-      // Hide Settings button
-      const sBtn = document.getElementById('settingsBtn');
-      if (sBtn) sBtn.style.display = 'none';
-      // Hide Appeals tab entirely from mods
-      if (appealsTab) appealsTab.style.display = 'none';
-    } else {
-      // Producers and admins can see appeals tab
-      if (appealsTab) appealsTab.style.display = '';
-      renderAppeals();
-    }
-    // Re-render to apply role-based button visibility
-    renderChat();
-    renderHoF();
+    applyRoleUI();
   }
 
   document.getElementById('loginBtn').addEventListener('click', attemptLogin);
@@ -4229,25 +5096,19 @@ function toggleStream() {
   // Dev bar buttons
   function devSetRole(role) {
     userRole = role;
+    viewAsRole = null;
     document.getElementById('loginOverlay').style.display = 'none';
     document.getElementById('devRoleLabel').textContent = '— ' + role;
-    document.getElementById('devBtnAdmin').style.background = role === 'admin' ? '#4a2080' : '#2a1050';
-    document.getElementById('devBtnProducer').style.background = role === 'producer' ? '#4a2080' : '#2a1050';
-    document.getElementById('devBtnMod').style.background = role === 'mod' ? '#4a2080' : '#2a1050';
-    // Reset mod-only hidden elements before re-applying
-    const pollsTab = document.querySelector('.tab[data-tab="polls"]');
-    if (pollsTab) pollsTab.style.display = '';
-    const cpBtn = document.getElementById('clearPinBtn');
-    if (cpBtn) cpBtn.style.display = '';
-    const sBtn = document.getElementById('settingsBtn');
-    if (sBtn) sBtn.style.display = '';
-    const appealsTab = document.getElementById('appealsTab');
-    if (appealsTab) appealsTab.style.display = 'none'; // applyModRestrictions will show it if appropriate
-    applyModRestrictions();
-    renderTemplates();
+    ['Admin','Producer','Host','Mod'].forEach(r => {
+      const b = document.getElementById('devBtn' + r);
+      if (b) b.style.background = role === r.toLowerCase() ? '#4a2080' : '#2a1050';
+    });
+    closeAllPanels();
+    applyRoleUI();
   }
   document.getElementById('devBtnAdmin').addEventListener('click', () => devSetRole('admin'));
   document.getElementById('devBtnProducer').addEventListener('click', () => devSetRole('producer'));
+  document.getElementById('devBtnHost').addEventListener('click', () => devSetRole('host'));
   document.getElementById('devBtnMod').addEventListener('click', () => devSetRole('mod'));
 })();
 </script>
