@@ -1572,7 +1572,8 @@ const PERMISSION_ROWS = [
   ['Timeout User (Temporary)', 'chat.timeout', 'APHM'],
   ['Ban User (Permanent)', 'chat.ban', 'APHM'],
   ['Issue Strike', 'chat.strike', 'APHM'],
-  ['Pin & Unpin Message (YouTube Chat)', 'chat.pin', 'APH'],
+  // Planned: YouTube's API cannot pin chat messages yet, so nobody has this; the chart shows ✗ for who should get it
+  ['Pin & Unpin Message (YouTube Chat)', 'chat.pin', '', 'APH'],
   ['Display Message & Clear Display (On Stream)', 'display', 'AP'],
   ['Slow Mode / Members Only Controls', 'chat.controls', 'AP'],
   ['User Profiles'],
@@ -3361,7 +3362,7 @@ function renderHelp() {
     det.className = 'help-item guide-collapse';
     const head = '<tr><th>Permission</th><th>Admin</th><th>Producer</th><th>Host</th><th>Mod</th></tr>';
     const rows = PERMISSION_ROWS.map(r => r[1]
-      ? `<tr><td>${escHtml(r[0])}</td>${['A','P','H','M'].map(l => `<td class="ck">${r[2].includes(l) ? '✓' : ''}</td>`).join('')}</tr>`
+      ? `<tr><td>${escHtml(r[0])}${r[3] ? ' <span style="color:var(--text-muted)">(not available yet)</span>' : ''}</td>${['A','P','H','M'].map(l => `<td class="ck"${r[3] && r[3].includes(l) ? ' style="color:var(--red)" title="Planned, but YouTube does not support this yet"' : ''}>${r[2].includes(l) ? '✓' : (r[3] && r[3].includes(l) ? '✗' : '')}</td>`).join('')}</tr>`
       : `<tr class="sec"><td colspan="5">${escHtml(r[0])}</td></tr>`).join('');
     det.innerHTML = `<summary>🔐 Role Permissions (admins only)</summary><table class="perm-chart"><thead>${head}</thead><tbody>${rows}</tbody></table>`;
     wrap.appendChild(det);
