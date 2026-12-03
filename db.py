@@ -1,0 +1,175 @@
+"""SQLite storage for Chat Control.
+
+One file on the server (data/chatcontrol.db, git-ignored). Every write bumps a
+version number so dashboards can tell cheaply when something changed.
+"""
+import json
+import os
+import sqlite3
+import threading
+import time
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS access (
+  email TEXT PRIMARY KEY, role TEXT NOT NULL, name TEXT DEFAULT '',
+  added_at INTEGER, last_login INTEGER
+);
+CREATE TABLE IF NOT EXISTS mod_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,                -- 'mod' (shows in user history) or 'admin' (mod action log only)
+  channel_id TEXT DEFAULT '', name TEXT DEFAULT '', action TEXT NOT NULL,
+  reason TEXT DEFAULT '', notes TEXT DEFAULT '', msg TEXT DEFAULT '',
+  is_strike INTEGER DEFAULT 0, blacklist_word TEXT,
+  vod_url TEXT, vod_time TEXT,
+  by_email TEXT, by_name TEXT, created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS mod_log_channel ON mod_log(channel_id);
+CREATE TABLE IF NOT EXISTS bans (
+  channel_id TEXT PRIMARY KEY, name TEXT DEFAULT '', reason TEXT DEFAULT '',
+  by_name TEXT, by_email TEXT, created_at INTEGER, yt_ban_id TEXT
+);
+CREATE TABLE IF NOT EXISTS mods (
+  channel_id TEXT PRIMARY KEY, name TEXT DEFAULT '', by_name TEXT, created_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS notes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, channel_id TEXT NOT NULL, name TEXT DEFAULT '',
+  text TEXT NOT NULL, by_email TEXT, by_name TEXT, created_at INTEGER NOT NULL,
+  edited INTEGER DEFAULT 0, vod_url TEXT, vod_time TEXT
+);
+CREATE TABLE IF NOT EXISTS hof (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, channel_id TEXT DEFAULT '', name TEXT DEFAULT '',
+  avatar_url TEXT DEFAULT '', text TEXT NOT NULL, by_name TEXT, created_at INTEGER NOT NULL,
+  vod_url TEXT, vod_time TEXT
+);
+CREATE TABLE IF NOT EXISTS poll_templates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, options TEXT NOT NULL,
+  created_at INTEGER, sort INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS poll_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, template_id INTEGER, question TEXT NOT NULL,
+  options TEXT NOT NULL, by_name TEXT, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER);
+"""
+
+# Starting poll templates on a brand-new database (no fake history or stats)
+DEFAULT_TEMPLATES = [
+    ("Bull or Bear Today?", ["🐂 Bull", "🐻 Bear"]),
+    ("Best Trade Setup?", ["Breakout", "Pullback", "Range"]),
+    ("Top Sector This Week?", ["Tech", "Energy", "Financials", "Healthcare"]),
+    ("Whats your sentiment today?", ["🐂 Bullish", "🐻 Bearish", "🔪 Chop"]),
+    ("How are you doing today?", ["🟩 Green", "🟥 Red", "➖ Flat"]),
+]
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+class DB:
+    def __init__(self, path, legacy_access_json=None):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        new_file = not self.path.exists()
+        self.lock = threading.RLock()
+        self.conn = sqlite3.connect(str(self.path), check_same_thread=False)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA journal_mode=WAL")
+        self.conn.execute("PRAGMA foreign_keys=ON")
+        self.conn.executescript(SCHEMA)
+        if new_file:
+            os.chmod(self.path, 0o600)
+        with self.lock, self.conn:
+            if not self.conn.execute("SELECT 1 FROM meta WHERE key='version'").fetchone():
+                self.conn.execute("INSERT INTO meta VALUES ('version', '1')")
+                for i, (name, opts) in enumerate(DEFAULT_TEMPLATES):
+                    self.conn.execute("INSERT INTO poll_templates (name, options, created_at, sort) VALUES (?,?,?,?)",
+                                      (name, json.dumps(opts, ensure_ascii=False), now_ms(), i))
+        if legacy_access_json:
+            self._import_access_json(Path(legacy_access_json))
+
+    def _import_access_json(self, p):
+        """One-time move of the old access.json into the database."""
+        if not p.exists():
+            return
+        try:
+            data = json.loads(p.read_text())
+        except ValueError:
+            return
+        with self.lock, self.conn:
+            for email, e in data.items():
+                self.conn.execute(
+                    "INSERT OR IGNORE INTO access (email, role, name, added_at, last_login) VALUES (?,?,?,?,?)",
+                    (email, e.get("role"), e.get("name", ""), e.get("addedAt"), e.get("lastLogin")))
+        p.rename(p.with_suffix(".json.imported"))
+
+    # ---- helpers ----
+    def q(self, sql, args=()):
+        with self.lock:
+            return [dict(r) for r in self.conn.execute(sql, args).fetchall()]
+
+    def one(self, sql, args=()):
+        rows = self.q(sql, args)
+        return rows[0] if rows else None
+
+    def write(self, fn):
+        """Run fn(conn) in one transaction and bump the version. Returns fn's result."""
+        with self.lock, self.conn:
+            result = fn(self.conn)
+            self.conn.execute("UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key='version'")
+            return result
+
+    def version(self):
+        return int(self.one("SELECT value FROM meta WHERE key='version'")["value"])
+
+    # ---- access ----
+    def access_get(self, email):
+        return self.one("SELECT * FROM access WHERE email=?", (email,))
+
+    def access_all(self):
+        return self.q("SELECT * FROM access ORDER BY email")
+
+    # ---- logging ----
+    @staticmethod
+    def log(conn, kind, action, user, channel_id="", name="", reason="", notes="", msg="",
+            is_strike=False, blacklist_word=None, vod_url=None, vod_time=None):
+        cur = conn.execute(
+            """INSERT INTO mod_log (kind, channel_id, name, action, reason, notes, msg, is_strike, blacklist_word,
+               vod_url, vod_time, by_email, by_name, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (kind, channel_id or "", name or "", action, reason or "", notes or "", msg or "", 1 if is_strike else 0,
+             blacklist_word, vod_url, vod_time, user.get("email"), user.get("name"), now_ms()))
+        return cur.lastrowid
+
+    # ---- polls ----
+    def templates_with_stats(self):
+        templates = self.q("SELECT * FROM poll_templates ORDER BY sort, id")
+        history = self.q("SELECT template_id, options, created_at FROM poll_history WHERE template_id IS NOT NULL")
+        t_now = time.localtime()
+        now = now_ms()
+        day = 86400000
+        week_start = int(time.mktime((t_now.tm_year, t_now.tm_mon, t_now.tm_mday - t_now.tm_wday, 0, 0, 0, 0, 0, -1)) * 1000)
+        month_start = int(time.mktime((t_now.tm_year, t_now.tm_mon, 1, 0, 0, 0, 0, 0, -1)) * 1000)
+        periods = {"week": week_start, "month": month_start, "7d": now - 7 * day, "30d": now - 30 * day,
+                   "90d": now - 90 * day, "year": now - 365 * day, "all": 0}
+        out = []
+        for t in templates:
+            opts = json.loads(t["options"])
+            runs = [h for h in history if h["template_id"] == t["id"]]
+            stats = {}
+            for key, since in periods.items():
+                sel = [h for h in runs if h["created_at"] >= since]
+                votes = [0] * len(opts)
+                total = 0
+                for h in sel:
+                    for o in json.loads(h["options"]):
+                        v = int(o.get("votes") or 0)
+                        total += v
+                        if o.get("label") in opts:
+                            votes[opts.index(o["label"])] += v
+                stats[key] = {"runs": len(sel), "totalVotes": total, "optionVotes": votes}
+            last = max((h["created_at"] for h in runs), default=None)
+            out.append({"id": t["id"], "name": t["name"], "options": opts, "runs": len(runs),
+                        "lastRunAt": last, "periodStats": stats})
+        return out

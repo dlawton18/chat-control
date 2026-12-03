@@ -2184,7 +2184,8 @@ function renderNotesTab(msg) {
       if (!text || !by) { showInlineError('noteError', !text ? 'Write a note first.' : 'Your name is required.'); return; }
       lastProducer = by;
       const vod = currentVodRef();
-      (userNotes[key] = userNotes[key] || []).unshift({ id: ++noteIdCounter, text, by, byEmail: signedInUser ? signedInUser.email : null, time: nowTimeStr(), loggedAt: Date.now(), vodUrl: vod ? vod.url : null, vodTime: vod ? vod.time : null });
+      (userNotes[key] = userNotes[key] || []).unshift({ id: ++noteIdCounter, pending: !!signedInUser, text, by, byEmail: signedInUser ? signedInUser.email : null, time: nowTimeStr(), loggedAt: Date.now(), vodUrl: vod ? vod.url : null, vodTime: vod ? vod.time : null });
+      save('POST', '/api/notes', { channelId: key, name: msg.name, text, vodUrl: vod ? vod.url : null, vodTime: vod ? vod.time : null });
       logAdminAction('Note added', msg.name, msg.channelId, text.length > 80 ? text.slice(0, 80) + '…' : text);
       renderNotesTab(msg);
       activateUserTab('notes');
@@ -2201,7 +2202,7 @@ function renderNotesTab(msg) {
   notes.forEach((n, i) => {
     const card = document.createElement('div');
     card.className = 'note-card';
-    const editable = canEditNote(n);
+    const editable = canEditNote(n) && !n.pending; // a just-added note can be edited once it's saved
     card.innerHTML = `
       <div class="note-top"><span class="note-by">${escHtml(n.by)}</span><span class="note-time">${escHtml(to12hr(n.time))}${n.edited ? ' · edited' : ''}</span></div>
       <div class="note-text">${escHtml(n.text)}</div>
@@ -2227,6 +2228,7 @@ function renderNotesTab(msg) {
           const v = ta.value.trim();
           if (!v) return;
           n.text = v; n.edited = true;
+          save('PATCH', '/api/notes/' + n.id, { text: v });
           logAdminAction('Note edited', msg.name, msg.channelId, v.length > 80 ? v.slice(0, 80) + '…' : v);
           renderNotesTab(msg); activateUserTab('notes');
         });
@@ -2235,6 +2237,7 @@ function renderNotesTab(msg) {
       card.querySelector('.note-btn.del').addEventListener('click', () => {
         showConfirm('Delete this note?', 'This removes the note for everyone.', 'Delete', 'danger', () => {
           notes.splice(i, 1);
+          save('DELETE', '/api/notes/' + n.id);
           logAdminAction('Note deleted', msg.name, msg.channelId, n.text.length > 80 ? n.text.slice(0, 80) + '…' : n.text);
           renderNotesTab(msg); activateUserTab('notes');
         });
@@ -2337,6 +2340,7 @@ function openUserPanel(msg) {
         'danger',
         () => {
           modChannels.delete(msg.channelId);
+          save('DELETE', '/api/mods/' + encodeURIComponent(msg.channelId));
           logAdminAction('Removed as Mod', msg.name, msg.channelId);
           updateModCount();
           renderModsPanel();
@@ -2395,6 +2399,7 @@ function openUserPanel(msg) {
         'primary',
         () => {
           modChannels.set(msg.channelId, msg.name);
+          save('POST', '/api/mods', { channelId: msg.channelId, name: msg.name, via: 'From profile' });
           logAdminAction('Added as Mod', msg.name, msg.channelId);
           updateModCount();
           renderModsPanel();
@@ -2696,7 +2701,10 @@ function openActionPopup(msg, action) {
   document.getElementById('popupModFields').style.display = isHofAction ? 'none' : 'block';
 
   if (!isHofAction) {
-    document.getElementById('popupProducer').value = lastProducer;
+    const prodEl = document.getElementById('popupProducer');
+    prodEl.value = signedInUser ? signedInUser.name : lastProducer;
+    prodEl.readOnly = !!signedInUser;
+    prodEl.title = signedInUser ? 'Signed in with Google' : '';
     selectedReasons = [];
     document.querySelectorAll('#reasonSelect input[type="checkbox"]').forEach(cb => cb.checked = false);
     document.getElementById('popupNotes').value = '';
@@ -2722,7 +2730,7 @@ function openActionPopup(msg, action) {
   document.querySelector('#actionPopupOverlay .action-popup-btns .btn-sm.secondary').textContent = isHofAction ? 'No' : 'Cancel';
 
   document.getElementById('actionPopupOverlay').style.display = 'flex';
-  if (!isHofAction) setTimeout(() => document.getElementById('popupProducer').focus(), 50);
+  if (!isHofAction && !signedInUser) setTimeout(() => document.getElementById('popupProducer').focus(), 50);
 }
 
 function closeActionPopup() {
@@ -2793,8 +2801,11 @@ document.getElementById('popupConfirmBtn').addEventListener('click', () => {
     currentModMsg.status = 'timed_out';
     currentModMsg.timeoutEnd = Date.now() + selectedDur * 1000;
     const entry = { name: currentModMsg.name, channelId: currentModMsg.channelId || '', action: 'Timeout ' + dLabel, reason, notes, by: producer, time: nowTimeStr(), date: nowTimeStr().split(' ').slice(0,2).join(' '), msg: currentModMsg.text, isStrike: addStrike, strikeIssuedAt: addStrike ? Date.now() : null, vodUrl: null, vodTime: null, loggedAt: Date.now(), blacklistWord: currentQueueBlacklist };
-    modLog.unshift(entry); currentQueueBlacklist = null;
+    modLog.unshift(entry);
+    save('POST', '/api/actions', { type: 'timeout', channelId: entry.channelId, name: entry.name, reason, notes, msg: entry.msg, isStrike: addStrike, duration: dLabel, blacklistWord: currentQueueBlacklist });
+    currentQueueBlacklist = null;
   } else if (popupAction === 'ban') {
+    save('POST', '/api/actions', { type: 'ban', channelId: currentModMsg.channelId || '', name: currentModMsg.name, reason, notes, msg: currentModMsg.text, blacklistWord: currentQueueBlacklist });
     currentModMsg.status = 'banned';
     modLog.unshift({ name: currentModMsg.name, channelId: currentModMsg.channelId || '', action: 'Banned', reason, notes, by: producer, time: nowTimeStr(), date: nowTimeStr().split(' ').slice(0,2).join(' '), msg: currentModMsg.text, isStrike: false, vodUrl: null, vodTime: null, loggedAt: Date.now(), blacklistWord: currentQueueBlacklist });
     currentQueueBlacklist = null;
@@ -2807,10 +2818,13 @@ document.getElementById('popupConfirmBtn').addEventListener('click', () => {
     currentModMsg.status = 'deleted';
     const entry = { name: currentModMsg.name, channelId: currentModMsg.channelId || '', action: 'Delete', reason, notes, by: producer, time: nowTimeStr(), date: nowTimeStr().split(' ').slice(0,2).join(' '), msg: currentModMsg.text, isStrike: addStrike, strikeIssuedAt: addStrike ? Date.now() : null, vodUrl: null, vodTime: null, loggedAt: Date.now() };
     modLog.unshift(entry);
+    save('POST', '/api/actions', { type: 'delete', channelId: entry.channelId, name: entry.name, reason, notes, msg: entry.msg, isStrike: addStrike });
     // YouTube API: delete message
     if (currentModMsg.liveChatMessageId) ytDeleteMessage(currentModMsg.liveChatMessageId);
   } else if (popupAction === 'hof') {
     hofItems.unshift({ name: currentModMsg.name, channelId: currentModMsg.channelId || null, avatarUrl: currentModMsg.avatarUrl, text: currentModMsg.text, date: nowTimeStr().split(' ').slice(0,2).join(' '), vodUrl: null, vodTime: null });
+    const _vod = currentVodRef();
+    save('POST', '/api/hof', { channelId: currentModMsg.channelId || '', name: currentModMsg.name, avatarUrl: currentModMsg.avatarUrl || '', text: currentModMsg.text, vodUrl: _vod ? _vod.url : null, vodTime: _vod ? _vod.time : null });
     if (displayedHofIdx !== null) displayedHofIdx++; // keep displayed index correct after unshift
     renderHoF();
   }
@@ -3122,7 +3136,8 @@ function removeHoFItem(idx) {
   } else if (displayedHofIdx !== null && displayedHofIdx > idx) {
     displayedHofIdx--;
   }
-  hofItems.splice(idx, 1);
+  const removed = hofItems.splice(idx, 1)[0];
+  if (removed && removed.id) save('DELETE', '/api/hof/' + removed.id);
   renderHoF();
 }
 
@@ -3414,10 +3429,14 @@ function updateSlowColors() {
 }
 document.getElementById('slowToggle').addEventListener('change', updateSlowColors);
 updateSlowColors();
-document.getElementById('newAcctDays').addEventListener('change', renderChat);
+document.getElementById('newAcctDays').addEventListener('change', e => {
+  renderChat();
+  save('PUT', '/api/settings/newAcct', { value: e.target.value });
+});
 
 // ---- Wordlists ----
-const demoBlacklist = [{word:'[example]',variants:['[ex4mple]','[exampl3]']}];
+// What's shown in Settings is exactly what's enforced (and what gets saved)
+const demoBlacklist = [{word:'bitches',variants:[]}];
 const demoGreylist = [{word:'dump',variants:['d-u-m-p','dum.p']},{word:'moon',variants:['m00n','mooon']},{word:'rug',variants:['rugg','r.u.g']}];
 
 function renderWordList(containerId, items) {
@@ -3448,6 +3467,7 @@ function renderWordList(containerId, items) {
       items.splice(i, 1);
       renderWordList(containerId, items);
       renderChat();
+      saveWordLists();
     });
 
     row.appendChild(label);
@@ -3475,6 +3495,7 @@ function renderWordList(containerId, items) {
         x.addEventListener('click', () => {
           entry.variants.splice(vi, 1);
           refreshVariants();
+          saveWordLists();
           expand.textContent = (variantsDiv.classList.contains('open') ? '▾ ' : '▸ ') + entry.variants.length + ' variants';
         });
         tag.appendChild(txt);
@@ -3500,6 +3521,7 @@ function renderWordList(containerId, items) {
         entry.variants.push(val);
         inp.value = '';
         refreshVariants();
+        saveWordLists();
         expand.textContent = (variantsDiv.classList.contains('open') ? '▾ ' : '▸ ') + entry.variants.length + ' variants';
       };
       addBtn.addEventListener('click', doAdd);
@@ -3534,7 +3556,11 @@ window.addWord = function(list) {
   renderWordList(list === 'black' ? 'blacklistWords' : 'greylistWords', target);
   updateWordCounts();
   renderChat();
+  saveWordLists();
 };
+function saveWordLists() {
+  save('PUT', '/api/settings/wordLists', { value: { black: demoBlacklist, grey: demoGreylist } });
+}
 
 // ---- Count label helpers ----
 function updateWordCounts() {
@@ -3648,6 +3674,7 @@ function renderModsPanel() {
           { title: 'Are you sure?', body: 'Confirm again to remove ' + name + ' as a moderator.', ok: 'Yes, remove', cls: 'danger' },
           () => {
             modChannels.delete(channelId);
+            save('DELETE', '/api/mods/' + encodeURIComponent(channelId));
             logAdminAction('Removed as Mod', name, channelId, 'From the YouTube Roles panel');
             renderModsPanel();
             renderChat();
@@ -3690,6 +3717,7 @@ window.addMod = function() {
   if (modChannels.has(parsed.channelId)) { showInlineError('modsAddError', parsed.name + ' is already a mod.'); return; }
   showInlineError('modsAddError', '');
   modChannels.set(parsed.channelId, parsed.name);
+  save('POST', '/api/mods', { channelId: parsed.channelId, name: parsed.name, via: 'From the YouTube Roles panel' });
   logAdminAction('Added as Mod', parsed.name, parsed.channelId, 'From the YouTube Roles panel');
   input.value = '';
   renderModsPanel();
@@ -3718,6 +3746,7 @@ function unbanChannel(channelId, name) {
   const banId = bannedMsgs.find(m => m.ytBanId)?.ytBanId || (manual && manual.ytBanId);
   if (banId) ytUnban(banId);
   manualBans.delete(channelId);
+  save('POST', '/api/unban', { channelId, name: name || channelId });
   modLog.unshift({ name: name || channelId, channelId: channelId || '', action: 'Unbanned', reason: 'Unbanned by moderator', notes: '', by: actorName(), time: nowTimeStr(), date: nowTimeStr().split(' ').slice(0,2).join(' '), msg: '', isStrike: false, vodUrl: null, vodTime: null, loggedAt: Date.now() });
   updateBannedCount();
   renderBannedPanel();
@@ -3735,6 +3764,7 @@ window.addBanFromPanel = function() {
   showInlineError('bansAddError', '');
   const entry = { name: parsed.name, by: actorName(), time: nowTimeStr(), ytBanId: null };
   manualBans.set(parsed.channelId, entry);
+  save('POST', '/api/bans', { channelId: parsed.channelId, name: parsed.name });
   allMessages.filter(m => m.channelId === parsed.channelId).forEach(m => { m.status = 'banned'; });
   modLog.unshift({ name: parsed.name, channelId: parsed.channelId, action: 'Banned', reason: 'Added from the Banned Users panel', notes: '', by: actorName(), time: nowTimeStr(), date: nowTimeStr().split(' ').slice(0,2).join(' '), msg: '', isStrike: false, vodUrl: null, vodTime: null, loggedAt: Date.now() });
   // YouTube API: only real channel IDs can be banned; handles need a lookup first
@@ -3828,6 +3858,164 @@ async function loadAccessFromServer() {
     showInlineError('accessError', e.message);
   }
 }
+
+// ---- Server storage ----
+// Signed in with Google: every change is saved to the server, and the dashboard checks for changes
+// made by other people every few seconds. Not signed in (local testing): changes stay in this tab.
+let serverVersion = 0;
+let syncing = false;
+
+function showToast(text) {
+  let t = document.getElementById('ccToast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'ccToast';
+    t.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:56px;z-index:600;max-width:90vw;background:#3a1414;border:1px solid rgba(252,129,129,0.4);color:#ffd6d6;border-radius:8px;padding:8px 14px;font-size:12px;box-shadow:0 8px 30px rgba(0,0,0,0.6);display:none';
+    document.body.appendChild(t);
+  }
+  t.textContent = text;
+  t.style.display = 'block';
+  clearTimeout(t._hide);
+  t._hide = setTimeout(() => { t.style.display = 'none'; }, 5000);
+}
+
+// Save one change. On failure the message explains why, and the screen is reset to what the server has.
+function save(method, path, body) {
+  if (!signedInUser) return Promise.resolve(null);
+  return accessApi(method, path, body)
+    .then(r => { syncState(true); return r; })
+    .catch(e => { showToast("Couldn't save: " + e.message); syncState(true); return null; });
+}
+
+function timeStrFrom(ms) {
+  const d = new Date(ms);
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const h = d.getHours(), h12 = h % 12 || 12;
+  return `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} ${h12}:${String(d.getMinutes()).padStart(2,'0')} ${h >= 12 ? 'PM' : 'AM'}`;
+}
+function dateStrFrom(ms) { return timeStrFrom(ms).split(' ').slice(0, 3).join(' '); }
+function shortDateFrom(ms) { return timeStrFrom(ms).split(' ').slice(0, 2).join(' ').replace(',', ''); }
+function replaceAll(arr, items) { arr.length = 0; items.forEach(x => arr.push(x)); }
+
+async function syncState(force) {
+  if (!signedInUser || syncing) return;
+  syncing = true;
+  try {
+    if (!force) {
+      const v = await accessApi('GET', '/api/version');
+      if (v.version === serverVersion) return;
+    }
+    const st = await accessApi('GET', '/api/state');
+    serverVersion = st.version;
+    applyServerState(st);
+  } catch (e) {
+    if (/Not signed in/.test(e.message)) location.replace('/'); // access removed or session expired
+  } finally {
+    syncing = false;
+  }
+}
+setInterval(() => { if (!document.hidden) syncState(false); }, 5000);
+
+function applyServerState(st) {
+  // Mod log (user-facing history) and admin log
+  replaceAll(modLog, st.modLog.map(e => ({
+    id: e.id, name: e.name, channelId: e.channelId, action: e.action, reason: e.reason, notes: e.notes, msg: e.msg,
+    by: e.by, time: timeStrFrom(e.at), date: dateStrFrom(e.at), isStrike: e.isStrike, strikeIssuedAt: e.isStrike ? e.at : null,
+    vodUrl: e.vodUrl, vodTime: e.vodTime, loggedAt: e.at, blacklistWord: e.blacklistWord,
+  })));
+  replaceAll(adminLog, (st.adminLog || []).map(e => ({
+    action: e.action, name: e.name, channelId: e.channelId, by: e.by, time: timeStrFrom(e.at), loggedAt: e.at, notes: e.notes, isAdmin: true,
+  })));
+
+  // Bans: the server's list decides who is banned
+  manualBans.clear();
+  st.bans.forEach(b => manualBans.set(b.channelId, { name: b.name, by: b.by, time: timeStrFrom(b.at), ytBanId: b.ytBanId }));
+  allMessages.forEach(m => {
+    if (manualBans.has(m.channelId)) m.status = 'banned';
+    else if (m.status === 'banned') m.status = 'normal';
+  });
+
+  modChannels.clear();
+  st.mods.forEach(m => modChannels.set(m.channelId, m.name));
+
+  Object.keys(userNotes).forEach(k => delete userNotes[k]);
+  (st.notes || []).forEach(n => {
+    (userNotes[n.channelId] = userNotes[n.channelId] || []).push({
+      id: n.id, text: n.text, by: n.by, byEmail: n.byEmail, time: timeStrFrom(n.at), loggedAt: n.at, edited: n.edited, vodUrl: n.vodUrl, vodTime: n.vodTime,
+    });
+  });
+
+  const shownHofId = displayedHofIdx !== null && hofItems[displayedHofIdx] ? hofItems[displayedHofIdx].id : null;
+  replaceAll(hofItems, (st.hof || []).map(h => ({
+    id: h.id, name: h.name, channelId: h.channelId, avatarUrl: h.avatarUrl, text: h.text, date: dateStrFrom(h.at), vodUrl: h.vodUrl, vodTime: h.vodTime,
+  })));
+  if (displayedHofIdx !== null) {
+    const i = hofItems.findIndex(h => h.id === shownHofId);
+    displayedHofIdx = i === -1 ? null : i;
+  }
+
+  if (st.templates) {
+    const unsaved = savedTemplates.filter(t => t.id < 0);
+    replaceAll(savedTemplates, st.templates.map(t => ({
+      id: t.id, name: t.name, options: t.options, runs: t.runs, lastRun: t.lastRunAt ? shortDateFrom(t.lastRunAt) : null, periodStats: t.periodStats,
+    })).concat(unsaved));
+  }
+  if (st.pollHistory) {
+    replaceAll(recentPollsData, st.pollHistory.map(p => {
+      const total = p.options.reduce((n, o) => n + o.votes, 0);
+      return { id: 'h' + p.id, q: p.q, date: shortDateFrom(p.at), ts: p.at, votes: total,
+               options: p.options.map(o => ({ label: o.label, votes: o.votes, pct: total ? Math.round(o.votes / total * 100) : 0 })) };
+    }));
+  }
+
+  const set = st.settings || {};
+  if (set.wordLists) {
+    replaceAll(demoBlacklist, set.wordLists.black || []);
+    replaceAll(demoGreylist, set.wordLists.grey || []);
+    replaceAll(blacklist, demoBlacklist.map(w => w.word));
+    replaceAll(greylist, demoGreylist.map(w => w.word));
+    renderWordList('blacklistWords', demoBlacklist);
+    renderWordList('greylistWords', demoGreylist);
+    updateWordCounts();
+  }
+  if (set.newAcct) document.getElementById('newAcctDays').value = set.newAcct;
+  if (set.spam) {
+    const sp = set.spam;
+    const put = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && document.activeElement !== el) { if (el.type === 'checkbox') el.checked = !!v; else el.value = v; } };
+    put('spamToggle', sp.enabled); put('spamR1Count', sp.r1Count); put('spamR1Window', sp.r1Window);
+    put('spamR2Count', sp.r2Count); put('spamR2Window', sp.r2Window); put('spamTimeoutDur', sp.timeout);
+  }
+
+  // Redraw everything that shows this data (skip anything the person is in the middle of editing)
+  renderChat();
+  renderHoF();
+  if (expandedTemplateId === null) renderTemplates();
+  renderRecentPolls();
+  renderModsPanel();
+  renderBannedPanel();
+  updateModCount();
+  updateBannedCount();
+  updateModLogCount();
+  if (panelStack.includes('modLogPanel')) renderModLogPanel();
+  const up = document.getElementById('userPanel');
+  const typing = up && up.contains(document.activeElement) && /TEXTAREA|INPUT/.test(document.activeElement.tagName);
+  if (currentUserPanelMsg && up.classList.contains('open') && !typing) {
+    const activeTab = document.querySelector('.up-tab.active')?.dataset.uptab;
+    openUserPanel(currentUserPanelMsg);
+    if (activeTab) activateUserTab(activeTab);
+  }
+}
+
+// Auto-timeout settings: save when any of them changes
+['spamToggle', 'spamR1Count', 'spamR1Window', 'spamR2Count', 'spamR2Window', 'spamTimeoutDur'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('change', () => save('PUT', '/api/settings/spam', { value: {
+    enabled: document.getElementById('spamToggle').checked,
+    r1Count: document.getElementById('spamR1Count').value, r1Window: document.getElementById('spamR1Window').value,
+    r2Count: document.getElementById('spamR2Count').value, r2Window: document.getElementById('spamR2Window').value,
+    timeout: document.getElementById('spamTimeoutDur').value,
+  } }));
+});
 
 function renderAccessList() {
   const list = document.getElementById('accessList');
@@ -4312,6 +4500,8 @@ function renderTemplates() {
       if (!name) { form.querySelector('.poll-edit-name').focus(); return; }
       const tpl = savedTemplates.find(t => t.id === id);
       if (tpl) { tpl.name = name; tpl.options = opts.length ? opts : tpl.options; }
+      if (tpl && opts.length < 2) { showToast('A template needs at least two options.'); return; }
+      if (tpl) save(id < 0 ? 'POST' : 'PUT', id < 0 ? '/api/templates' : '/api/templates/' + id, { name, options: tpl.options });
       expandedTemplateId = null;
       renderTemplates();
     });
@@ -4335,6 +4525,7 @@ function renderTemplates() {
       confirmRow.querySelector('.poll-edit-delete-confirm-yes').addEventListener('click', () => {
         const idx = savedTemplates.findIndex(t => t.id === id);
         if (idx !== -1) savedTemplates.splice(idx, 1);
+        if (id > 0) save('DELETE', '/api/templates/' + id);
         expandedTemplateId = null;
         renderTemplates();
       });
@@ -4377,7 +4568,7 @@ function buildEditFormHTML(t) {
 }
 
 document.getElementById('newTemplateBtn').addEventListener('click', () => {
-  const id = ++templateIdCounter;
+  const id = signedInUser ? -(++templateIdCounter) : ++templateIdCounter; // negative = not saved yet
   savedTemplates.push({ id, name: '', options: ['', ''], runs: 0 });
   expandedTemplateId = id;
   renderTemplates();
@@ -4394,7 +4585,7 @@ let activePoll = {
 };
 
 function startPoll(poll) {
-  activePoll = Object.assign({ startedAt: Date.now() }, poll);
+  activePoll = Object.assign({ startedAt: Date.now(), startedByMe: true }, poll);
   // YouTube API: polls are sent with liveChatMessages.insert (pollDetails) once YouTube is connected
   renderActivePoll();
 }
@@ -4414,6 +4605,8 @@ function endActivePoll() {
     });
     const tpl = savedTemplates.find(t => t.id === p.templateId);
     if (tpl) { tpl.runs = (tpl.runs || 0) + 1; tpl.lastRun = dateLabel; }
+    // Only the person who started the poll saves its results, so they aren't recorded twice
+    if (p.startedByMe && p.templateId > 0) save('POST', '/api/polls/history', { question: p.q, templateId: p.templateId, options: p.options.map(o => ({ label: o.label, votes: o.votes })) });
     renderTemplates();
     renderRecentPolls();
   }
@@ -5172,6 +5365,7 @@ function updateViewAsBanner() {
         showAccountChip();
         applyRoleUI();
         loadAccessFromServer();
+        syncState(true); // load the saved mod log, notes, bans, polls and settings
       });
   }
 })();
