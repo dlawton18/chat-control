@@ -1018,18 +1018,7 @@ input[type=number] { -moz-appearance: textfield; }
 .panel-nav-btn-right { display: flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: 12px; }
 </style>
 
-<!-- DEV ONLY -->
-<div id="devBar" style="position:fixed;top:0;left:0;right:0;z-index:99999;background:#1a0a2e;border-bottom:1px solid #4a2080;padding:4px 10px;display:flex;align-items:center;gap:8px;font-size:11px;font-family:inherit">
-  <span style="color:#9d6fe8;font-weight:700;letter-spacing:0.08em">DEV</span>
-  <span style="color:#6b4fa0">Role:</span>
-  <button id="devBtnAdmin" style="padding:2px 8px;border-radius:4px;border:1px solid #4a2080;background:#2a1050;color:#c4a0ff;font-size:10px;cursor:pointer;font-family:inherit">Admin</button>
-  <button id="devBtnProducer" style="padding:2px 8px;border-radius:4px;border:1px solid #4a2080;background:#2a1050;color:#c4a0ff;font-size:10px;cursor:pointer;font-family:inherit">Producer</button>
-  <button id="devBtnHost" style="padding:2px 8px;border-radius:4px;border:1px solid #4a2080;background:#2a1050;color:#c4a0ff;font-size:10px;cursor:pointer;font-family:inherit">Host</button>
-  <button id="devBtnMod" style="padding:2px 8px;border-radius:4px;border:1px solid #4a2080;background:#2a1050;color:#c4a0ff;font-size:10px;cursor:pointer;font-family:inherit">Mod</button>
-  <span id="devRoleLabel" style="color:#6b4fa0;font-size:10px">— not set</span>
-</div>
-
-<div class="app" style="margin-top:25px;height:calc(100% - 25px)">
+<div class="app">
 
   <!-- Header -->
   <div class="header">
@@ -1563,10 +1552,6 @@ async function ytDeleteMessage(messageId) {
 }
 
 // ---- Access control ----
-const ADMIN_PASS    = 'admin';    // change to your admin password
-const PRODUCER_PASS = 'producer'; // change to your producer password
-const HOST_PASS     = 'host';     // change to your host password
-const MOD_PASS      = 'chatmod';  // change to your mod password
 let userRole = null;   // null=locked | 'mod' | 'host' | 'producer' | 'admin'
 let viewAsRole = null; // admins only: preview the site as another role (null = own role)
 
@@ -3819,12 +3804,7 @@ function renderBannedPanel() {
 // ---- Access (Google accounts allowed to sign in) ----
 // Signed in with Google: the list lives on the server and every change is checked there.
 // Demo-password login: a local demo list that resets on refresh.
-let accessList = [
-  { name: 'Drew',  email: 'drew@example.com',  role: 'admin',    status: 'connected' },
-  { name: 'Sarah', email: 'sarah@example.com', role: 'producer', status: 'connected' },
-  { name: 'Alex',  email: 'alex@example.com',  role: 'host',     status: 'connected' },
-  { name: 'Mike',  email: 'mike@example.com',  role: 'mod',      status: 'connected' },
-];
+let accessList = [];
 let accessFromServer = false;
 
 async function accessApi(method, path, body) {
@@ -3858,7 +3838,7 @@ function renderAccessList() {
   const note = document.querySelector('#settingsAccessSection > div:nth-child(2)');
   if (note) note.textContent = accessFromServer
     ? 'Google accounts that can sign in to Chat Control, and their access level. While the Google app is in Testing, each person must also be added as a test user in Google Cloud.'
-    : 'Google accounts that can sign in to Chat Control, and their access level. Demo data: sign in with Google to see and manage the real list.';
+    : 'Google accounts that can sign in to Chat Control, and their access level.';
   list.innerHTML = '';
   accessList.forEach(a => {
     const row = document.createElement('div');
@@ -5086,9 +5066,8 @@ function updateViewAsBanner() {
         <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
         <span>Sign in with Google</span>
       </a>
-      <div id="loginDivider"><span>or demo password</span></div>
-      <input id="loginInput" type="password" placeholder="Enter password…" autocomplete="current-password">
-      <button id="loginBtn">Unlock</button>
+      <div id="loginChecking">Checking sign-in…</div>
+      <div id="loginHelp">Use the Google account an admin approved for you.</div>
     </div>`;
   document.body.appendChild(overlay);
 
@@ -5121,70 +5100,18 @@ function updateViewAsBanner() {
       background: rgba(252,129,129,0.1); border: 1px solid rgba(252,129,129,0.2);
       border-radius: 6px; padding: 7px 10px; text-align: center;
     }
-    #loginInput {
-      background: var(--bg); border: 1px solid var(--border);
-      border-radius: 7px; color: var(--text); font-size: 14px;
-      padding: 9px 12px; outline: none; width: 100%; box-sizing: border-box;
-    }
-    #loginInput:focus { border-color: var(--accent); }
-    #loginBtn {
-      background: var(--accent); color: #fff; border: none;
-      border-radius: 7px; font-size: 14px; font-weight: 600;
-      padding: 9px; cursor: pointer; transition: opacity .15s;
-    }
-    #loginBtn:hover { opacity: 0.85; }
     #googleLoginBtn {
       display: flex; align-items: center; justify-content: center; gap: 10px;
       background: #fff; color: #1f1f1f; border-radius: 7px; padding: 9px;
       font-size: 14px; font-weight: 600; text-decoration: none; transition: opacity .15s;
     }
     #googleLoginBtn:hover { opacity: 0.9; }
-    #loginDivider { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-muted); }
-    #loginDivider::before, #loginDivider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+    #loginChecking { font-size: 12px; color: var(--text-muted); text-align: center; padding: 9px 0; }
+    #loginHelp { font-size: 11px; color: var(--text-muted); text-align: center; }
+    #loginBox.checking #googleLoginBtn, #loginBox.checking #loginHelp { display: none; }
+    #loginBox:not(.checking) #loginChecking { display: none; }
   `;
   document.head.appendChild(style);
-
-  function attemptLogin() {
-    const val = document.getElementById('loginInput').value;
-    const err = document.getElementById('loginError');
-    const roleByPass = { [ADMIN_PASS]: 'admin', [PRODUCER_PASS]: 'producer', [HOST_PASS]: 'host', [MOD_PASS]: 'mod' };
-    if (!roleByPass[val]) {
-      err.textContent = 'Incorrect password. Try again.';
-      err.style.display = 'block';
-      document.getElementById('loginInput').value = '';
-      document.getElementById('loginInput').focus();
-      return;
-    }
-    userRole = roleByPass[val];
-    viewAsRole = null;
-    overlay.style.display = 'none';
-    applyRoleUI();
-  }
-
-  document.getElementById('loginBtn').addEventListener('click', attemptLogin);
-  document.getElementById('loginInput').addEventListener('keydown', e => {
-    if (e.key === 'Enter') attemptLogin();
-  });
-  // Auto-focus input
-  setTimeout(() => document.getElementById('loginInput').focus(), 50);
-
-  // Dev bar buttons
-  function devSetRole(role) {
-    userRole = role;
-    viewAsRole = null;
-    document.getElementById('loginOverlay').style.display = 'none';
-    document.getElementById('devRoleLabel').textContent = '— ' + role;
-    ['Admin','Producer','Host','Mod'].forEach(r => {
-      const b = document.getElementById('devBtn' + r);
-      if (b) b.style.background = role === r.toLowerCase() ? '#4a2080' : '#2a1050';
-    });
-    closeAllPanels();
-    applyRoleUI();
-  }
-  document.getElementById('devBtnAdmin').addEventListener('click', () => devSetRole('admin'));
-  document.getElementById('devBtnProducer').addEventListener('click', () => devSetRole('producer'));
-  document.getElementById('devBtnHost').addEventListener('click', () => devSetRole('host'));
-  document.getElementById('devBtnMod').addEventListener('click', () => devSetRole('mod'));
 
   // ---- Google sign-in ----
   const LOGIN_ERRORS = {
@@ -5229,21 +5156,23 @@ function updateViewAsBanner() {
   });
 
   // If the server says we're signed in, skip the login screen and use the role the server gives us
-  if (location.protocol.startsWith('http')) {
+  const loginBox = document.getElementById('loginBox');
+  if (location.protocol.startsWith('http') && !loginErr) {
+    loginBox.classList.add('checking');
     fetch('/api/me', { credentials: 'same-origin' })
       .then(r => r.ok ? r.json() : null)
+      .catch(() => null)
       .then(me => {
+        loginBox.classList.remove('checking');
         if (!me || !ROLE_LABEL[me.role]) return;
         signedInUser = me;
         userRole = me.role;
         viewAsRole = null;
         overlay.style.display = 'none';
-        document.getElementById('devRoleLabel').textContent = '— ' + me.role;
         showAccountChip();
         applyRoleUI();
         loadAccessFromServer();
-      })
-      .catch(() => {});
+      });
   }
 })();
 </script>

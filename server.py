@@ -170,7 +170,8 @@ def require(request, perm):
 
 # ---- Routes ----
 async def root(request):
-    return FileResponse(APP_DIR / "index.html")
+    # no-cache: browsers check for a newer page each visit, so updates show without a hard refresh
+    return FileResponse(APP_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 async def health(request):
