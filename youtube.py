@@ -97,6 +97,7 @@ class YouTube:
         self.api = API
         self.token_url = TOKEN_URL
         self._access = None       # (token, expires_at)
+        self._user_access = {}    # email → (token, expires_at) for people posting as themselves
         self.last_error = None
         self._next_find = 0
         self._recent = {}         # channel_id → [(ts, text)] for spam checks
@@ -367,11 +368,53 @@ class YouTube:
             if e.status != 404:
                 raise
 
-    def send_message(self, text):
+    def send_message(self, text, email=None):
+        """Post to live chat as the channel, or as the person with this email if given."""
         chat = self.require_chat()
+        token = self.user_token(email) if email else None
         self.call("POST", "liveChat/messages", {"part": "snippet"},
-                  {"snippet": {"liveChatId": chat, "type": "textMessageEvent", "textMessageDetails": {"messageText": text}}})
+                  {"snippet": {"liveChatId": chat, "type": "textMessageEvent", "textMessageDetails": {"messageText": text}}},
+                  token=token)
         self.poke()  # show it in chat soon
+
+    # ---------- each person's own YouTube account ----------
+    def user_account(self, email):
+        row = self.db.one("SELECT channel_id, channel_title, needs_reconnect FROM user_yt WHERE email=?", (email,))
+        if not row:
+            return None
+        return {"channelId": row["channel_id"], "channelTitle": row["channel_title"], "needsReconnect": bool(row["needs_reconnect"])}
+
+    def save_user_login(self, email, tokens, channel):
+        self.db.write(lambda c: c.execute(
+            """INSERT INTO user_yt (email, refresh_token, channel_id, channel_title, connected_at, needs_reconnect) VALUES (?,?,?,?,?,0)
+               ON CONFLICT(email) DO UPDATE SET refresh_token=excluded.refresh_token, channel_id=excluded.channel_id,
+               channel_title=excluded.channel_title, connected_at=excluded.connected_at, needs_reconnect=0""",
+            (email, tokens["refresh_token"], channel.get("id"), channel.get("snippet", {}).get("title"), now_ms())))
+        self._user_access[email] = (tokens["access_token"], time.time() + int(tokens.get("expires_in", 3600)) - 60)
+
+    def forget_user(self, email):
+        self.db.write(lambda c: c.execute("DELETE FROM user_yt WHERE email=?", (email,)))
+        self._user_access.pop(email, None)
+
+    def user_token(self, email):
+        cached = self._user_access.get(email)
+        if cached and cached[1] > time.time():
+            return cached[0]
+        row = self.db.one("SELECT refresh_token, needs_reconnect FROM user_yt WHERE email=?", (email,))
+        if not row:
+            raise YouTubeError("Posting as your own YouTube account isn't set up yet.", reason="notConnected")
+        if row["needs_reconnect"]:
+            raise YouTubeError("Your YouTube connection expired. Click Reconnect next to the chat box.", reason="needsReconnect")
+        try:
+            t = self._post_form({"client_id": self.client_id, "client_secret": self.client_secret,
+                                 "refresh_token": row["refresh_token"], "grant_type": "refresh_token"})
+        except YouTubeError as e:
+            if e.reason == "invalid_grant":
+                self.db.write(lambda c: c.execute("UPDATE user_yt SET needs_reconnect=1 WHERE email=?", (email,)))
+                raise YouTubeError("Your YouTube connection expired. Click Reconnect next to the chat box.", reason="needsReconnect")
+            raise
+        self._user_access[email] = (t["access_token"], time.time() + int(t.get("expires_in", 3600)) - 60)
+        return t["access_token"]
 
     def sync_moderators(self):
         """Copy the channel's existing YouTube moderators into the Mods list (once per stream)."""

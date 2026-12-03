@@ -985,6 +985,12 @@ html, body {
 .send-as-name { font-weight: 700; }
 .send-as-name.channel { color: var(--accent); }
 .send-as-name.self { color: var(--blue); }
+.send-as-setup { margin-left: auto; font-size: 11px; display: inline-flex; gap: 10px; }
+.send-as-setup a { color: var(--blue); text-decoration: none; }
+.send-as-setup a:hover { text-decoration: underline; }
+.help-steps { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--text-muted); line-height: 1.55; }
+.help-steps li { margin-bottom: 4px; }
+.help-item.flash { outline: 1px solid var(--accent-border); border-radius: 6px; }
 .perm-chart { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px; }
 .perm-chart th { text-align: center; color: var(--text-muted); font-weight: 700; padding: 4px 2px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg-card); }
 .perm-chart th:first-child { text-align: left; }
@@ -1104,6 +1110,7 @@ input[type=number] { -moz-appearance: textfield; }
             <label class="toggle"><input type="checkbox" id="sendAsToggle" checked><span class="slider-toggle"></span></label>
           </span>
           <span>Sending Messages As <span id="sendAsName" class="send-as-name channel">TradeifyTV</span></span>
+          <span id="sendAsSetup" class="send-as-setup"></span>
         </div>
         <div class="send-bar-row">
           <input id="sendMsgInput" type="text" maxlength="200" placeholder="Message chat as the channel…" class="send-bar-input">
@@ -3118,6 +3125,15 @@ const GUIDE_ITEMS = [
   { perm: 'appeals.view', title: '⚖ Appeals', body: 'The Appeals tab lists unban requests from banned viewers.' },
   { perm: 'appeals.act', title: '⚖ Deciding Appeals', body: 'Open an appeal to read the statement, check the evidence and mod log, reveal the contact email, and Approve (unbans) or Deny.' },
   { perm: 'send.own', title: '💬 Chat Bar', body: 'Type in the box under the chat to post a message. The label shows which account you are posting as.' },
+  { perm: 'send.own', id: 'postAsYourself', title: '🙋 Posting as Yourself', body: 'To post in chat under your own YouTube name, connect your YouTube account once:', steps: [
+      'Make sure an admin has added your Google email as a test user in Google Cloud (Google Auth Platform → Audience → Test users). This is only needed while the Chat Control app is in Testing.',
+      'Under the chat box, click "Connect your YouTube account".',
+      'Pick the Google account that owns the YouTube channel you chat with. If it lists more than one channel, pick the one you want to post as.',
+      'Google will say it hasn\'t verified the app. Click Continue.',
+      'Click Allow. Chat Control asks to manage your YouTube account so it can post your messages; it only posts what you send from the chat box.',
+      'You\'re back in Chat Control and the chat box says "Sending Messages As" your channel name in blue. Type a message and press Send.',
+      'Google ends this connection every 7 days while the app is in Testing. When "Reconnect your YouTube account" shows next to the chat box, click it and repeat steps 3 to 5.',
+    ] },
   { perm: 'send.switch', title: '🔀 Sending As', body: 'Use the switch in the chat bar to post as the TradeifyTV channel (green) or your own account (blue).' },
   { perm: 'stream.toggle', title: '▶ Stream Player', body: 'Click the stream title to open or close the player. It shows the stream the console is connected to.' },
   { perm: 'settings.view', title: '⚙ Settings', body: 'Manage the live stream connection, the blacklist and greylist, the new account threshold, and the auto-timeout rules.' },
@@ -3131,6 +3147,20 @@ const GUIDE_ITEMS = [
   { perm: 'modlog.view', title: '📋 Mod Action Log', body: 'Settings → Administration → Mod Action Log shows every mod action in one timestamped list, including mod, ban, access and note changes. Use the filter box to search.' },
   { perm: 'viewAs', title: '👁 View As Role', body: 'Settings → Administration → View site as lets you preview the dashboard as a Producer, Host or Moderator. Click Back to Admin in the purple bar to return.' },
 ];
+
+function openGuideAt(id) {
+  renderHelp();
+  if (!panelStack.includes('helpPanel')) pushPanel('helpPanel');
+  const el = document.getElementById('guide-' + id);
+  if (!el) return;
+  // Scroll only the guide's own list (scrollIntoView would also shift the sliding panels)
+  const box = document.getElementById('helpContent').parentElement;
+  setTimeout(() => {
+    box.scrollTop = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 8;
+    el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 1800);
+  }, 320); // after the panel finishes sliding in
+}
 
 function renderHelp() {
   const wrap = document.getElementById('helpContent');
@@ -3149,6 +3179,13 @@ function renderHelp() {
     d.innerHTML = '<div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:3px"></div><div style="font-size:12px;color:var(--text-muted)"></div>';
     d.children[0].textContent = it.title;
     d.children[1].textContent = it.body;
+    if (it.id) d.id = 'guide-' + it.id;
+    if (it.steps) {
+      const ol = document.createElement('ol');
+      ol.className = 'help-steps';
+      it.steps.forEach(step => { const li = document.createElement('li'); li.textContent = step; ol.appendChild(li); });
+      d.appendChild(ol);
+    }
     wrap.appendChild(d);
   });
   if (can('guide.permissions')) {
@@ -4137,7 +4174,10 @@ function sendingAsChannel() {
 }
 function currentSendAccount() {
   if (sendingAsChannel()) return CHANNEL_ACCOUNT;
-  if (signedInUser) return { name: signedInUser.name, acctAge: 9999, channelId: 'google:' + signedInUser.email };
+  if (signedInUser) {
+    const y = signedInUser.youtube;
+    return { name: (y && y.channelTitle) || signedInUser.name, acctAge: 9999, channelId: (y && y.channelId) || 'google:' + signedInUser.email, ytConnected: !!(y && !y.needsReconnect), ytExpired: !!(y && y.needsReconnect) };
+  }
   return DEMO_OWN_ACCOUNT[effectiveRole()] || DEMO_OWN_ACCOUNT.mod;
 }
 function renderSendAs() {
@@ -4150,6 +4190,20 @@ function renderSendAs() {
   nameEl.textContent = acct.name;
   nameEl.className = 'send-as-name ' + (acct.isChannel ? 'channel' : 'self');
   if (input) input.placeholder = 'Message chat as ' + acct.name + '…';
+  // Posting as yourself needs your own YouTube account connected once
+  const setup = document.getElementById('sendAsSetup');
+  if (setup) {
+    const needs = signedInUser && !acct.isChannel && can('send.own');
+    if (needs && !acct.ytConnected) {
+      setup.innerHTML = `<a href="/auth/youtube/me">${acct.ytExpired ? 'Reconnect your YouTube account' : 'Connect your YouTube account'}</a> <a href="#" class="send-as-help">How?</a>`;
+    } else if (needs) {
+      setup.innerHTML = '<a href="/auth/youtube/me" title="Connect a different YouTube account">Change</a>';
+    } else {
+      setup.innerHTML = '';
+    }
+    const help = setup.querySelector('.send-as-help');
+    if (help) help.addEventListener('click', e => { e.preventDefault(); openGuideAt('postAsYourself'); });
+  }
   const bar = document.querySelector('.send-bar');
   if (bar) bar.style.display = can('send.view') ? '' : 'none';
 }
@@ -5147,10 +5201,12 @@ function updateViewAsBanner() {
   // Result of connecting the YouTube channel (shown once the dashboard loads)
   const YT_ERRORS = {
     forbidden: "Only admins can connect the YouTube channel.",
+    forbidden_me: "Your role can't post in chat.",
     no_refresh: "Google didn't grant lasting access. Try Connect again and allow access on every screen.",
     failed: 'Connecting YouTube failed: ' + (params.get('detail') || 'unknown error'),
   };
   const ytNotice = params.get('yt') === 'connected' ? ['YouTube channel connected. Chat Control will now find the live stream and read chat.', 'info']
+    : params.get('yt') === 'me_connected' ? ['Your YouTube account is connected. You can now post in chat as yourself.', 'info']
     : params.get('yt_error') ? [YT_ERRORS[params.get('yt_error')] || YT_ERRORS.failed, 'error'] : null;
   if (params.get('yt') || params.get('yt_error')) history.replaceState(null, '', location.pathname);
   if (loginErr) {

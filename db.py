@@ -73,6 +73,11 @@ CREATE TABLE IF NOT EXISTS review_queue (
 CREATE TABLE IF NOT EXISTS yt (key TEXT PRIMARY KEY, value TEXT);
 -- YouTube API units used per day (Pacific time, matching Google's daily reset)
 CREATE TABLE IF NOT EXISTS quota (day TEXT PRIMARY KEY, units INTEGER NOT NULL);
+-- Each person's own YouTube account (for posting as themselves), keyed by their Chat Control email
+CREATE TABLE IF NOT EXISTS user_yt (
+  email TEXT PRIMARY KEY, refresh_token TEXT NOT NULL, channel_id TEXT, channel_title TEXT,
+  connected_at INTEGER, needs_reconnect INTEGER DEFAULT 0
+);
 """
 
 # Columns added after the first release; added to existing databases on startup

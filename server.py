@@ -75,7 +75,7 @@ def load_permissions():
               "polls.runTemplate", "polls.runNew", "polls.viewTemplates", "polls.recent", "polls.createTemplate",
               "polls.editTemplate", "polls.deleteTemplate", "settings.words", "settings.newAcct", "settings.spam",
               "access.view", "access.edit", "modlog.view", "youtube.connect", "chat.view", "queue.view", "queue.act",
-              "send.channel", "settings.stream"]
+              "send.channel", "send.own", "settings.stream"]
     missing = [k for k in needed if k not in perms]
     if missing:
         raise RuntimeError("Permission list in index.html is missing: " + ", ".join(missing))
@@ -248,6 +248,39 @@ async def auth_youtube(request):
     return RedirectResponse(GOOGLE_AUTH_URL + "?" + params, status_code=303)
 
 
+async def auth_youtube_me(request):
+    """Anyone who can post connects their own YouTube account, so they can post as themselves."""
+    user = current_user(request)
+    if not user or not has(user, "send.own"):
+        return RedirectResponse("/?yt_error=forbidden_me", status_code=303)
+    state = secrets.token_urlsafe(24)
+    request.session["oauth_state"] = state
+    request.session["oauth_purpose"] = "youtube_me"
+    params = urllib.parse.urlencode({
+        "client_id": GOOGLE_CLIENT_ID, "redirect_uri": REDIRECT_URI, "response_type": "code",
+        "scope": YT_SCOPE, "state": state, "access_type": "offline", "prompt": "consent select_account",
+    })
+    return RedirectResponse(GOOGLE_AUTH_URL + "?" + params, status_code=303)
+
+
+async def youtube_me_callback(request, code):
+    user = current_user(request)
+    if not user or not has(user, "send.own"):
+        return RedirectResponse("/?yt_error=forbidden_me", status_code=303)
+    try:
+        tokens = await yt_do(yt.exchange_code, code, REDIRECT_URI)
+        if not tokens.get("refresh_token"):
+            return RedirectResponse("/?yt_error=no_refresh", status_code=303)
+        channel = await yt_do(yt.my_channel, tokens["access_token"])
+        await yt_do(yt.save_user_login, user["email"], tokens, channel)
+    except YouTubeError as e:
+        print("Personal YouTube connect failed:", e)
+        return RedirectResponse("/?" + urllib.parse.urlencode({"yt_error": "failed", "detail": str(e)[:200]}), status_code=303)
+    db.write(lambda conn: DB.log(conn, "admin", "Connected own YouTube account", user, channel.get("id", ""),
+                                 channel.get("snippet", {}).get("title", "")))
+    return RedirectResponse("/?yt=me_connected", status_code=303)
+
+
 async def youtube_callback(request, code):
     user = current_user(request)
     if not user or not has(user, "youtube.connect"):
@@ -275,6 +308,8 @@ async def auth_callback(request):
         return RedirectResponse("/?login_error=expired", status_code=303)
     if purpose == "youtube":
         return await youtube_callback(request, code)
+    if purpose == "youtube_me":
+        return await youtube_me_callback(request, code)
     try:
         profile = await run_in_threadpool(google_exchange_code, code)
     except (urllib.error.URLError, KeyError, ValueError, TimeoutError) as e:
@@ -313,7 +348,17 @@ async def api_me(request):
     user = current_user(request)
     if not user:
         return err("Not signed in.", 401)
-    return JSONResponse({k: user.get(k, "") for k in ("email", "name", "picture", "role")})
+    me = {k: user.get(k, "") for k in ("email", "name", "picture", "role")}
+    me["youtube"] = yt.user_account(user["email"])  # their own YouTube account, if connected
+    return JSONResponse(me)
+
+
+async def api_me_youtube_disconnect(request):
+    user, e = await guard(request)
+    if e:
+        return e
+    await yt_do(yt.forget_user, user["email"])
+    return JSONResponse({"ok": True})
 
 
 # ---- Access list ----
@@ -354,6 +399,7 @@ async def api_access_one(request):
     if request.method == "DELETE":
         def remove(conn):
             conn.execute("DELETE FROM access WHERE email=?", (email,))
+            conn.execute("DELETE FROM user_yt WHERE email=?", (email,))
             DB.log(conn, "admin", "Access removed", user, name=row["name"] or email, notes=email)
         db.write(remove)
     else:
@@ -842,12 +888,15 @@ async def api_chat_send(request):
     text = s(data, "text", 200)
     if not text:
         return err("Type a message first.", 400)
-    if not data.get("asChannel"):
-        return err("Posting as your own YouTube account isn't set up yet. Use the TradeifyTV channel for now.", 409)
-    if not has(user, "send.channel"):
+    as_channel = bool(data.get("asChannel"))
+    if as_channel and not has(user, "send.channel"):
         return forbidden("You can't post as the TradeifyTV channel.")
+    if not as_channel and not has(user, "send.own"):
+        return forbidden()
+    if not as_channel and not yt.user_account(user["email"]):
+        return err("Posting as your own YouTube account isn't set up yet.", 409)
     try:
-        await yt_do(yt.send_message, text)
+        await yt_do(yt.send_message, text, None if as_channel else user["email"])
     except YouTubeError as ex:
         return yt_error(ex)
     return saved()
@@ -890,6 +939,8 @@ routes = [
     Route("/api/polls/history", api_poll_history, methods=["POST"]),
     Route("/api/settings/{key}", api_settings, methods=["PUT"]),
     Route("/auth/youtube", auth_youtube),
+    Route("/auth/youtube/me", auth_youtube_me),
+    Route("/api/me/youtube/disconnect", api_me_youtube_disconnect, methods=["POST"]),
     Route("/api/yt/status", api_yt_status),
     Route("/api/yt/disconnect", api_yt_disconnect, methods=["POST"]),
     Route("/api/yt/stream", api_yt_stream, methods=["POST"]),
