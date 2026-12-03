@@ -3126,19 +3126,18 @@ const GUIDE_ITEMS = [
   { perm: 'appeals.act', title: '⚖ Deciding Appeals', body: 'Open an appeal to read the statement, check the evidence and mod log, reveal the contact email, and Approve (unbans) or Deny.' },
   { perm: 'send.own', title: '💬 Chat Bar', body: 'Type in the box under the chat to post a message. The label shows which account you are posting as.' },
   { perm: 'send.own', id: 'postAsYourself', title: '🙋 Posting as Yourself', body: 'To post in chat under your own YouTube name, connect your YouTube account once:', steps: [
-      'Make sure an admin has added your Google email as a test user in Google Cloud (Google Auth Platform → Audience → Test users). This is only needed while the Chat Control app is in Testing.',
       'Under the chat box, click "Connect your YouTube account".',
       'Pick the Google account that owns the YouTube channel you chat with. If it lists more than one channel, pick the one you want to post as.',
       'Google will say it hasn\'t verified the app. Click Continue.',
       'Click Allow. Chat Control asks to manage your YouTube account so it can post your messages; it only posts what you send from the chat box.',
       'You\'re back in Chat Control and the chat box says "Sending Messages As" your channel name in blue. Type a message and press Send.',
-      'Google ends this connection every 7 days while the app is in Testing. When "Reconnect your YouTube account" shows next to the chat box, click it and repeat steps 3 to 5.',
+      'That\'s it. If the chat box ever shows "Reconnect your YouTube account" (for example after you remove Chat Control from your Google account), click it and repeat steps 2 to 4.',
     ] },
   { perm: 'send.switch', title: '🔀 Sending As', body: 'Use the switch in the chat bar to post as the TradeifyTV channel (green) or your own account (blue).' },
   { perm: 'stream.toggle', title: '▶ Stream Player', body: 'Click the stream title to open or close the player. It shows the stream the console is connected to.' },
   { perm: 'settings.view', title: '⚙ Settings', body: 'Manage the live stream connection, the blacklist and greylist, the new account threshold, and the auto-timeout rules.' },
   { perm: 'settings.stream', title: '📺 Live Stream', body: 'Chat Control finds the channel\'s live stream on its own every 2 minutes. To connect right away, click Find Live in the stream bar, or paste the stream link under Settings → YouTube. Chat updates every 10 seconds to stay within YouTube\'s daily limit, shown under Settings → YouTube.' },
-  { perm: 'youtube.connect', title: '🔗 YouTube Channel', body: 'Settings → YouTube → Connect YouTube channel. Sign in with the Google account that runs TradeifyTV. While the Google app is in Testing the connection lasts 7 days, then shows Reconnect.' },
+  { perm: 'youtube.connect', title: '🔗 YouTube Channel', body: 'Settings → YouTube → Connect YouTube channel. Sign in with the Google account that runs TradeifyTV. If the connection is ever lost, the YouTube box shows Reconnect.' },
   { perm: 'roles.view', title: '👥 YouTube Roles', body: 'Settings → YouTube Roles lists the channel\'s mods and banned users.' },
   { perm: 'mods.manage', title: '👥 Managing Mods', body: 'In Mods, paste a YouTube channel link to add a mod. Click a MOD tag and confirm twice to remove one.' },
   { perm: 'bans.manage', title: '🚫 Managing Bans', body: 'In Banned Users, paste a YouTube channel link to ban that channel. Click a Banned tag and confirm twice to lift a ban.' },
@@ -3977,7 +3976,7 @@ function renderAccessList() {
   if (addRow) addRow.style.display = canEdit ? 'flex' : 'none';
   const note = document.querySelector('#settingsAccessSection > div:nth-child(2)');
   if (note) note.textContent = accessFromServer
-    ? 'Google accounts that can sign in to Chat Control, and their access level. While the Google app is in Testing, each person must also be added as a test user in Google Cloud.'
+    ? 'Google accounts that can sign in to Chat Control, and their access level.'
     : 'Google accounts that can sign in to Chat Control, and their access level.';
   list.innerHTML = '';
   accessList.forEach(a => {
