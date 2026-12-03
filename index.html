@@ -2712,7 +2712,14 @@ function showQueueDetail(idx) {
 
   // Build context: spam → scan allMessages within detection window; blacklist → before/after + @mentioned users
   let ctxItems;
-  if (isSpam) {
+  const own = (item.before || []).filter(b => b && typeof b === 'object' && b.own);
+  if (isSpam && own.length) {
+    // The user's own messages that triggered the flag, saved by the server
+    ctxItems = [
+      ...own.map(b => ({ name: b.name, avatarUrl: b.avatarUrl || null, text: b.text, isFlagged: false, ts: b.ts || null })),
+      { name: item.name, avatarUrl: item.avatarUrl || null, text: item.flaggedMsg, isFlagged: true, ts: item.ts || null },
+    ];
+  } else if (isSpam) {
     const s = getSpamSettings();
     const spamWindow = Math.max(s.r1Window, s.r2Window);
     const winStart = (item.ts || Date.now()) - spamWindow;
@@ -2723,12 +2730,12 @@ function showQueueDetail(idx) {
     ctxItems = spamMsgs.length
       ? spamMsgs.map(m => ({ name: m.name, avatarUrl: m.avatarUrl, text: m.text, isFlagged: m.text === item.flaggedMsg, ts: m.ts }))
       : [
-          ...(item.before || []).map((t, i) => { const e = getCtxEntry(t); return { name: e.name, avatarUrl: e.avatarUrl, text: e.text, isFlagged: false, ts: item.ts ? item.ts - ((item.before.length - i) * 10000) : null }; }),
+          ...(item.before || []).map((t, i) => { const e = getCtxEntry(t); return { name: e.name, avatarUrl: e.avatarUrl, text: e.text, isFlagged: false, ts: t && t.ts ? t.ts : item.ts ? item.ts - ((item.before.length - i) * 10000) : null }; }),
           { name: item.name, avatarUrl: item.avatarUrl || null, text: item.flaggedMsg, isFlagged: true, ts: item.ts || null },
         ];
   } else {
     const baseItems = [
-      ...(item.before || []).map((t, i) => { const e = getCtxEntry(t); return { name: e.name, avatarUrl: e.avatarUrl, text: e.text, isFlagged: false, ts: item.ts ? item.ts - ((item.before.length - i) * 15000) : null }; }),
+      ...(item.before || []).map((t, i) => { const e = getCtxEntry(t); return { name: e.name, avatarUrl: e.avatarUrl, text: e.text, isFlagged: false, ts: t && t.ts ? t.ts : item.ts ? item.ts - ((item.before.length - i) * 15000) : null }; }),
       { name: item.name, avatarUrl: item.avatarUrl || null, text: item.flaggedMsg, isFlagged: true, ts: item.ts || null },
       ...(item.after || []).map((t, i) => { const e = getCtxEntry(t); return { name: e.name, avatarUrl: e.avatarUrl, text: e.text, isFlagged: false, ts: item.ts ? item.ts + ((i + 1) * 15000) : null }; }),
     ];
@@ -2755,7 +2762,7 @@ function showQueueDetail(idx) {
     ? ctxItems.map(m => chatRowHtml(m)).join('')
     : '<div style="font-size:12px;color:var(--text-muted);font-style:italic">No context available.</div>';
 
-  const subLabel = isSpam ? 'Auto-flagged · spam' : `Auto-flagged${item.flagWord ? ' · blacklist' : ''}`;
+  const subLabel = isSpam ? `Auto-flagged · spam${item.spamReason ? ' (' + escHtml(item.spamReason) + ')' : ''}` : `Auto-flagged${item.flagWord ? ' · blacklist' : ''}`;
 
   const overlay = document.createElement('div');
   overlay.id = 'queueDetailOverlay';
@@ -3933,8 +3940,9 @@ function applyServerState(st) {
   }
   if (st.queue) {
     replaceAll(reviewQueue, st.queue.map(q => ({
-      id: q.id, name: q.name, channelId: q.channelId, avatarUrl: q.avatarUrl, flagType: q.type, flagWord: q.word,
-      flaggedMsg: q.msg, messageId: q.messageId, before: q.before, after: q.after, ts: q.at,
+      id: q.id, name: q.name, channelId: q.channelId, avatarUrl: q.avatarUrl, flagType: q.type,
+      flagWord: q.type === 'spam' ? null : q.word, spamReason: q.type === 'spam' ? q.word : null,
+      flaggedMsg: q.msg, messageId: q.messageId, before: q.before, after: q.after, ts: q.msgAt || q.at,
     })));
     if (!document.getElementById('queueDetailOverlay')) renderQueue();
   }

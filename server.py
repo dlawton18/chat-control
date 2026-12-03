@@ -454,10 +454,23 @@ async def api_state(request):
                                 for r in db.q("SELECT * FROM poll_history ORDER BY created_at DESC LIMIT 20")]
     state["settings"] = {r["key"]: json.loads(r["value"]) for r in db.q("SELECT key, value FROM settings")}
     if has(user, "queue.view"):
-        state["queue"] = [{"id": r["id"], "type": r["type"], "channelId": r["channel_id"], "name": r["name"],
-                           "avatarUrl": r["avatar_url"], "word": r["word"], "msg": r["msg"], "messageId": r["message_id"],
-                           "before": json.loads(r["before"] or "[]"), "after": json.loads(r["after"] or "[]"), "at": r["created_at"]}
-                          for r in db.q("SELECT * FROM review_queue WHERE status='open' ORDER BY created_at DESC LIMIT 500")]
+        rows = db.q("SELECT q.*, c.published_at AS msg_at FROM review_queue q LEFT JOIN chat_messages c ON c.id = q.message_id "
+                    "WHERE q.status='open' ORDER BY q.created_at DESC LIMIT 500")
+        spam = state["settings"].get("spam") or {}
+        spam_window = max(int(spam.get("r1Window") or 60), int(spam.get("r2Window") or 10)) * 1000
+        state["queue"] = []
+        for r in rows:
+            before = json.loads(r["before"] or "[]")
+            msg_at = r["msg_at"] or r["created_at"]
+            if r["type"] == "spam" and not any(isinstance(b, dict) and b.get("own") for b in before):
+                # flagged before the evidence was saved with the item: look up the user's own messages instead
+                with db.lock:
+                    own = yt.own_messages(db.conn, r["channel_id"], r["message_id"], msg_at, spam_window)
+                if own:
+                    before = own
+            state["queue"].append({"id": r["id"], "type": r["type"], "channelId": r["channel_id"], "name": r["name"],
+                                   "avatarUrl": r["avatar_url"], "word": r["word"], "msg": r["msg"], "messageId": r["message_id"],
+                                   "before": before, "after": json.loads(r["after"] or "[]"), "at": r["created_at"], "msgAt": msg_at})
     return JSONResponse(state)
 
 

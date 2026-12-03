@@ -999,6 +999,8 @@ class YouTube:
         burst = sum(1 for t, x in hist if now - t < r2w * 1000)
         if same >= r1c or burst >= r2c:
             self._recent[m["channel_id"]] = []
+            reason = (f"same message {same} times in {r1w}s" if same >= r1c else f"{burst} messages in {r2w}s")
+            window = (r1w if same >= r1c else r2w) * 1000
             label = str(spam.get("timeout") or "10 min")
             mins = int(re.match(r"\d+", label).group()) if re.match(r"\d+", label) else 10
             seconds = mins * 3600 if "hour" in label else mins * 60
@@ -1012,14 +1014,25 @@ class YouTube:
             def w(conn):
                 if timed_out:
                     self.set_channel_status(conn, m["channel_id"], "timed_out", now_ms() + seconds * 1000)
-                self.queue_item(conn, "spam", m)
+                self.queue_item(conn, "spam", m, word=reason, window_ms=window)
                 DB.log(conn, "mod", "Timeout " + label, self.AUTOMOD, m["channel_id"], m["name"], "Spam", msg=m["text"])
             self.db.write(w)
 
-    def queue_item(self, conn, kind, m, word=None):
-        before = [{"name": r[0], "text": r[1]} for r in conn.execute(
-            "SELECT name, text FROM chat_messages WHERE live_chat_id=(SELECT live_chat_id FROM chat_messages WHERE id=?) "
-            "AND published_at <= ? AND id != ? ORDER BY published_at DESC LIMIT 3", (m["id"], m["published_at"], m["id"]))][::-1]
+    @staticmethod
+    def own_messages(conn, channel_id, message_id, at, window_ms):
+        """The user's own messages in the spam window before the flagged one: the evidence for a spam flag."""
+        return [{"name": r[0], "text": r[1], "ts": r[2], "avatarUrl": r[3], "own": True} for r in conn.execute(
+            "SELECT name, text, published_at, avatar_url FROM chat_messages WHERE channel_id=? AND id != ? "
+            "AND published_at BETWEEN ? AND ? ORDER BY published_at DESC LIMIT 20",
+            (channel_id, message_id, at - window_ms, at))][::-1]
+
+    def queue_item(self, conn, kind, m, word=None, window_ms=None):
+        if kind == "spam":
+            before = self.own_messages(conn, m["channel_id"], m["id"], m["published_at"], window_ms or 60000)
+        else:
+            before = [{"name": r[0], "text": r[1], "ts": r[2], "avatarUrl": r[3]} for r in conn.execute(
+                "SELECT name, text, published_at, avatar_url FROM chat_messages WHERE live_chat_id=(SELECT live_chat_id FROM chat_messages WHERE id=?) "
+                "AND published_at <= ? AND id != ? ORDER BY published_at DESC LIMIT 3", (m["id"], m["published_at"], m["id"]))][::-1]
         if kind == "spam" and conn.execute("SELECT 1 FROM review_queue WHERE channel_id=? AND type='spam' AND status='open'",
                                            (m["channel_id"],)).fetchone():
             return
