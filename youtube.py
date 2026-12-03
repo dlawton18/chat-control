@@ -305,7 +305,8 @@ class YouTube:
         return stream
 
     def find_live(self, user=None):
-        r = self.call("GET", "liveBroadcasts", {"part": "snippet", "broadcastStatus": "active", "broadcastType": "all", "mine": "true"})
+        # broadcastStatus already limits results to the connected channel; it can't be combined with "mine"
+        r = self.call("GET", "liveBroadcasts", {"part": "snippet", "broadcastStatus": "active", "broadcastType": "all"})
         items = r.get("items") or []
         if not items:
             return None
