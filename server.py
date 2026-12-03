@@ -855,6 +855,31 @@ async def api_yt_stream(request):
     return JSONResponse(yt.status())
 
 
+async def api_yt_streaming(request):
+    """Turn the streaming chat test on or off (admins)."""
+    user, e = await guard(request, "youtube.connect")
+    if e:
+        return e
+    data = await body_json(request)
+    await run_in_threadpool(yt.set_streaming, bool(data.get("enabled")), user)
+    return JSONResponse(yt.status())
+
+
+async def api_yt_stream_report(request):
+    """Download the streaming test data (counts and timings only) for review."""
+    _, e = await guard(request, "youtube.connect", write=False)
+    if e:
+        return e
+    try:
+        hours = min(24 * 14, max(1, float(request.query_params.get("hours", "24"))))
+    except ValueError:
+        hours = 24
+    report = await run_in_threadpool(yt.stream_report, hours)
+    name = "chat-control-stream-report-" + time.strftime("%Y-%m-%d-%H%M") + ".json"
+    return JSONResponse(report, headers={"Content-Disposition": f'attachment; filename="{name}"',
+                                         "Cache-Control": "no-store"})
+
+
 def chat_row(r):
     created = r["created_at"]
     return {"id": r["id"], "seq": r["seq"], "channelId": r["channel_id"], "name": r["name"], "avatarUrl": r["avatar_url"],
@@ -944,6 +969,8 @@ routes = [
     Route("/api/yt/status", api_yt_status),
     Route("/api/yt/disconnect", api_yt_disconnect, methods=["POST"]),
     Route("/api/yt/stream", api_yt_stream, methods=["POST"]),
+    Route("/api/yt/streaming", api_yt_streaming, methods=["POST"]),
+    Route("/api/yt/stream-report", api_yt_stream_report),
     Route("/api/chat", api_chat),
     Route("/api/chat/send", api_chat_send, methods=["POST"]),
     Route("/api/queue/{id:int}/dismiss", api_queue_dismiss, methods=["POST"]),
@@ -957,6 +984,7 @@ async def lifespan(app):
         yield
     finally:
         task.cancel()
+        yt.stop_stream()
 
 app = Starlette(routes=routes, lifespan=lifespan, middleware=[
     Middleware(SessionMiddleware, secret_key=SESSION_SECRET, session_cookie="cc_session",

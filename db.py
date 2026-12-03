@@ -78,6 +78,9 @@ CREATE TABLE IF NOT EXISTS user_yt (
   email TEXT PRIMARY KEY, refresh_token TEXT NOT NULL, channel_id TEXT, channel_title TEXT,
   connected_at INTEGER, needs_reconnect INTEGER DEFAULT 0
 );
+-- Test data for the streaming chat report: connection timings, delays and counts (no message text or names)
+CREATE TABLE IF NOT EXISTS stream_events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, data TEXT);
+CREATE INDEX IF NOT EXISTS stream_events_ts ON stream_events (ts);
 """
 
 # Columns added after the first release; added to existing databases on startup

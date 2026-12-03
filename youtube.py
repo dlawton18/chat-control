@@ -6,8 +6,11 @@ reads live chat every few seconds, runs AutoMod (blacklist and spam), and carrie
 out mod actions. Each call's quota cost is counted so the daily use is visible.
 """
 import asyncio
+import codecs
 import json
 import re
+import socket
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -23,7 +26,7 @@ SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl"
 DAILY_QUOTA = 10000
 # Quota units per call (YouTube's published costs)
 COST = {
-    ("GET", "liveChat/messages"): 5, ("POST", "liveChat/messages"): 20, ("DELETE", "liveChat/messages"): 20,
+    ("GET", "liveChat/messages"): 5, ("GET", "liveChat/messages/stream"): 5, ("POST", "liveChat/messages"): 20, ("DELETE", "liveChat/messages"): 20,
     ("POST", "liveChat/bans"): 200, ("DELETE", "liveChat/bans"): 200,
     ("GET", "liveChat/moderators"): 50, ("POST", "liveChat/moderators"): 200, ("DELETE", "liveChat/moderators"): 200,
     ("GET", "liveBroadcasts"): 1, ("GET", "videos"): 1, ("GET", "channels"): 1,
@@ -31,6 +34,15 @@ COST = {
 MIN_POLL_SECONDS = 10      # never read chat more often than this (quota)
 FIND_LIVE_EVERY = 120      # seconds between automatic checks for a live stream
 KEEP_MESSAGES = 3000       # chat messages kept in the database
+
+# Streaming chat (liveChatMessages.streamList): YouTube pushes messages over one open connection.
+# Off by default and switched on in Settings → YouTube; the regular reads take over whenever it isn't working.
+STREAM_PATH = "liveChat/messages/stream"
+STREAM_IDLE_TIMEOUT = 120   # reconnect if an open connection sends nothing for this long
+STREAM_CHECK_EVERY = 300    # while streaming, one regular read every 5 minutes to catch anything streaming missed
+STREAM_RETRY = [60, 300, 900]  # wait before trying streaming again after it fails (1, 5, then 15 min)
+STREAM_GRACE_MS = 20000     # a message the check finds is only counted as missed if streaming had this long to deliver it
+STREAM_KEEP_DAYS = 14       # streaming test data kept for the report
 
 
 def term_pattern(term):
@@ -103,6 +115,18 @@ class YouTube:
         self._recent = {}         # channel_id → [(ts, text)] for spam checks
         self.wake = asyncio.Event()
         self.loop = None
+        self._store_lock = threading.Lock()  # chat can arrive from the streaming thread and the regular reads at once
+        # streaming chat
+        self._st_thread = None
+        self._st_stop = threading.Event()
+        self._st_resp = None
+        self._st_chat = None
+        self._st_state = "off"      # off | connecting | live | waiting (failed, retrying later)
+        self._st_since = None
+        self._st_error = None
+        self._st_failures = 0
+        self._st_retry_at = 0
+        self._next_check = 0
 
     def poke(self):
         """Wake the chat reader now (safe to call from any thread)."""
@@ -127,6 +151,7 @@ class YouTube:
             "quotaUsed": used["units"] if used else 0,
             "quotaLimit": DAILY_QUOTA,
             "lastError": self.last_error,
+            "streaming": self.streaming_status(),
         }
 
     def save_login(self, tokens, user, channel):
@@ -165,21 +190,25 @@ class YouTube:
                 raw = r.read().decode()
                 return json.loads(raw) if raw.strip() else {}
         except urllib.error.HTTPError as e:
-            raw = e.read().decode(errors="replace")
-            try:
-                err = json.loads(raw).get("error", {})
-            except ValueError:
-                err = {}
-            reason = None
-            if isinstance(err, dict):
-                errs = err.get("errors") or [{}]
-                reason = errs[0].get("reason")
-                message = err.get("message") or raw[:200]
-            else:
-                message = str(err) or raw[:200]
-            raise YouTubeError(message, e.code, reason)
+            raise self._http_error(e)
         except (urllib.error.URLError, TimeoutError) as e:
             raise YouTubeError("Couldn't reach YouTube: " + str(getattr(e, "reason", e)))
+
+    @staticmethod
+    def _http_error(e):
+        raw = e.read().decode(errors="replace")
+        try:
+            err = json.loads(raw).get("error", {})
+        except (ValueError, AttributeError):
+            err = {}
+        reason = None
+        if isinstance(err, dict):
+            errs = err.get("errors") or [{}]
+            reason = errs[0].get("reason") or err.get("status")
+            message = err.get("message") or raw[:200]
+        else:
+            message = str(err) or raw[:200]
+        return YouTubeError(message, e.code, reason)
 
     def exchange_code(self, code, redirect_uri):
         return self._post_form({
@@ -223,14 +252,7 @@ class YouTube:
         url = f"{self.api}/{path}"
         if params:
             url += "?" + urllib.parse.urlencode(params, doseq=True)
-        cost = COST.get((method, path), 1)
-        day = pacific_day()
-
-        def count(conn):
-            conn.execute("INSERT INTO quota (day, units) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET units = units + ?",
-                         (day, cost, cost))
-        with self.db.lock, self.db.conn:
-            count(self.db.conn)
+        self._count(COST.get((method, path), 1))
         try:
             return self._http(method, url, body, {"Authorization": "Bearer " + (token or self._token())})
         except YouTubeError as e:
@@ -239,6 +261,12 @@ class YouTube:
             if e.reason in ("quotaExceeded", "dailyLimitExceeded"):
                 raise YouTubeError("YouTube's daily API limit is used up. It resets at midnight Pacific time.", e.status, e.reason)
             raise
+
+    def _count(self, cost):
+        day = pacific_day()
+        with self.db.lock, self.db.conn:
+            self.db.conn.execute("INSERT INTO quota (day, units) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET units = units + ?",
+                                 (day, cost, cost))
 
     def my_channel(self, token):
         r = self.call("GET", "channels", {"part": "snippet", "mine": "true"}, token=token)
@@ -474,8 +502,9 @@ class YouTube:
         conn.execute("UPDATE chat_messages SET status=?, seq=? WHERE id=?", (status, self.db.next_seq(conn), message_id))
 
     # ---------- reading chat ----------
-    def poll_once(self):
-        """Read new chat messages. Returns seconds to wait before the next read."""
+    def poll_once(self, check=False):
+        """Read new chat messages. Returns seconds to wait before the next read.
+        check=True is the occasional read made while streaming, to spot messages streaming missed."""
         chat = self.live_chat_id()
         if not chat:
             return min(30, FIND_LIVE_EVERY)
@@ -494,13 +523,25 @@ class YouTube:
             raise
         self.db.write(lambda c: self.db.yt_set(c, "page_token", r.get("nextPageToken")))
         items = r.get("items", [])
-        if items:
-            self.store(items, chat)
+        # The first read of a chat (no page token) returns recent history, which would skew the delay numbers
+        new = self.store(items, chat, "check" if check else ("poll" if page else "history")) if items else []
+        if check:
+            self._record_check(items, new)
         return max(MIN_POLL_SECONDS, int(r.get("pollingIntervalMillis", 0)) / 1000)
 
-    def store(self, items, chat):
+    def store(self, items, chat, source="poll"):
+        """Save chat items (deduplicated by ID) and run AutoMod on new messages. Returns the new messages."""
+        with self._store_lock:
+            return self._store(items, chat, source)
+
+    def _store(self, items, chat, source):
         settings = {row["key"]: json.loads(row["value"]) for row in self.db.q("SELECT key, value FROM settings")}
         new_msgs = []
+        received = now_ms()
+        types = {}
+        for it in items:
+            t = (it.get("snippet") or {}).get("type") or "unknown"
+            types[t] = types.get(t, 0) + 1
 
         def w(conn):
             for it in items:
@@ -540,9 +581,13 @@ class YouTube:
             # keep the table from growing forever
             conn.execute(f"DELETE FROM chat_messages WHERE seq < (SELECT COALESCE(MAX(seq), 0) - {KEEP_MESSAGES} FROM chat_messages)")
         self.db.write(w)
+        # test data for the stream report: how long each new message took to arrive, and which event types came in
+        self.stream_events([("types", {"src": source, "counts": types})] +
+                           [("msg", {"src": source, "lat": received - m["published_at"]}) for m in new_msgs])
         self.fetch_channel_ages([m["channel_id"] for m in new_msgs])
         for m in new_msgs:
             self.automod(m, settings)
+        return new_msgs
 
     def fetch_channel_ages(self, channel_ids):
         """Look up when new chatters' channels were created (1 unit per 50 channels)."""
@@ -558,6 +603,285 @@ class YouTube:
             self.db.write(lambda c, rows=rows: c.executemany(
                 "INSERT OR REPLACE INTO channel_info (channel_id, created_at, fetched_at) VALUES (?,?,?)",
                 [(cid, ts, now_ms()) for cid, ts in rows]))
+
+    # ---------- streaming chat ----------
+    def stream_events(self, events):
+        """Record test data for the stream report. Counts and timings only: no message text or names.
+        Written without bumping the dashboard's version, so it doesn't make every screen reload."""
+        if not events:
+            return
+        ts = now_ms()
+        with self.db.lock, self.db.conn:
+            self.db.conn.executemany("INSERT INTO stream_events (ts, kind, data) VALUES (?,?,?)",
+                                     [(ts, k, json.dumps(d)) for k, d in events])
+
+    def stream_event(self, kind, **data):
+        self.stream_events([(kind, data)])
+
+    def streaming_enabled(self):
+        return bool(self.db.yt_get("streaming", False))
+
+    def set_streaming(self, enabled, user):
+        def w(conn):
+            self.db.yt_set(conn, "streaming", bool(enabled))
+            DB.log(conn, "admin", "Turned streaming chat " + ("on" if enabled else "off"), user)
+        self.db.write(w)
+        self.stream_event("switch", on=bool(enabled))
+        self._st_failures, self._st_retry_at, self._st_error = 0, 0, None
+        self.poke()
+
+    def streaming_status(self):
+        # timestamps rather than countdowns, so the status only changes when something actually happens
+        return {"enabled": self.streaming_enabled(), "state": self._st_state,
+                "since": int(self._st_since * 1000) if self._st_since else None, "error": self._st_error or None,
+                "retryAt": int(self._st_retry_at * 1000) if self._st_state == "waiting" else None}
+
+    def _st_set(self, state, error=None):
+        if state != self._st_state:
+            self._st_since = time.time()
+        self._st_state = state
+        if error is not None:
+            self._st_error = error
+
+    def stream_live(self, chat):
+        alive = self._st_thread is not None and self._st_thread.is_alive()
+        return alive and self._st_chat == chat and self._st_state == "live"
+
+    def manage_stream(self, chat):
+        """Start or stop the streaming connection to match the switch and the current chat. No network calls."""
+        alive = self._st_thread is not None and self._st_thread.is_alive()
+        want = bool(chat) and self.streaming_enabled() and self.connected() and not self.db.yt_get("needs_reconnect")
+        if alive and (not want or self._st_chat != chat):
+            self.stop_stream()
+            alive = False
+        if not want:
+            if self._st_state != "off":
+                self._st_set("off")
+            return
+        if not alive and time.time() >= self._st_retry_at:
+            self._st_stop = threading.Event()
+            self._st_chat = chat
+            self._st_set("connecting")
+            self._st_thread = threading.Thread(target=self._stream_worker, args=(chat, self._st_stop), daemon=True,
+                                               name="yt-stream")
+            self._st_thread.start()
+
+    def stop_stream(self):
+        self._st_stop.set()
+        resp = self._st_resp
+        if resp is not None:
+            try:
+                resp.close()  # interrupts a read that's waiting for data
+            except Exception:
+                pass
+
+    def _open_stream(self, chat, page_token):
+        params = {"liveChatId": chat, "part": "snippet,authorDetails"}
+        if page_token:
+            params["pageToken"] = page_token
+        url = f"{self.api}/{STREAM_PATH}?" + urllib.parse.urlencode(params)
+        self._count(COST[("GET", STREAM_PATH)])
+        req = urllib.request.Request(url, headers={"Authorization": "Bearer " + self._token(), "Accept": "application/json"})
+        try:
+            return urllib.request.urlopen(req, timeout=STREAM_IDLE_TIMEOUT)
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                self._access = None
+            raise self._http_error(e)
+        except (urllib.error.URLError, TimeoutError, socket.timeout) as e:
+            raise YouTubeError("Couldn't reach YouTube: " + str(getattr(e, "reason", e)))
+
+    @staticmethod
+    def iter_stream(resp, stop):
+        """Yield each JSON object from a streamed response as soon as it is complete. Accepts a JSON array sent
+        piece by piece, objects one after another (one per line or not), or server-sent events ("data: {...}")."""
+        dec, text = json.JSONDecoder(), codecs.getincrementaldecoder("utf-8")(errors="replace")
+        buf = ""
+        while not stop.is_set():
+            chunk = resp.read1(65536) if hasattr(resp, "read1") else resp.read(65536)
+            if not chunk:
+                return
+            buf += text.decode(chunk)
+            while True:
+                i, n = 0, len(buf)
+                while i < n:
+                    if buf[i] in " \t\r\n,[]":
+                        i += 1
+                    elif buf.startswith("data:", i):
+                        i += 5
+                    elif buf[i] == ":":  # SSE comment / keep-alive line
+                        j = buf.find("\n", i)
+                        if j < 0:
+                            break
+                        i = j + 1
+                    else:
+                        break
+                buf = buf[i:]
+                if not buf or buf[0] == ":":
+                    break
+                if buf[0] != "{":
+                    raise YouTubeError("Streaming sent something other than chat data: " + buf[:80].strip())
+                try:
+                    obj, end = dec.raw_decode(buf)
+                except ValueError:
+                    if len(buf) > 5_000_000:
+                        raise YouTubeError("Streaming sent data Chat Control couldn't read.")
+                    break  # wait for the rest of this object
+                buf = buf[end:]
+                yield obj
+
+    def _stream_worker(self, chat, stop):
+        page_token = None
+        first_ms = None
+        while not stop.is_set() and self.live_chat_id() == chat:
+            opened = time.time()
+            responses = messages = 0
+            reason, error, status, ereason = "server closed", None, None, None
+            resumed = bool(page_token)
+            self.stream_event("open", resumed=resumed)
+            resp = None
+            try:
+                resp = self._open_stream(chat, page_token)
+                self._st_resp = resp
+                self.stream_event("connected", ms=int((time.time() - opened) * 1000),
+                                  contentType=resp.headers.get("Content-Type", ""))
+                for obj in self.iter_stream(resp, stop):
+                    if isinstance(obj, dict) and isinstance(obj.get("error"), dict):
+                        e = obj["error"]
+                        raise YouTubeError(e.get("message") or "Streaming error", e.get("code"),
+                                           ((e.get("errors") or [{}])[0].get("reason")) or e.get("status"))
+                    if not isinstance(obj, dict):
+                        continue
+                    responses += 1
+                    if responses == 1:
+                        first_ms = first_ms or now_ms()
+                        self._st_first_ms = first_ms
+                        self._st_failures = 0
+                        self._st_set("live", error="")
+                        self.stream_event("first", ms=int((time.time() - opened) * 1000))
+                    page_token = obj.get("nextPageToken") or page_token
+                    items = obj.get("items") or []
+                    if items:
+                        # a fresh connection's first response is recent history, not live delivery
+                        src = "history" if responses == 1 and not resumed else "stream"
+                        messages += len(self.store(items, chat, src))
+                    if obj.get("offlineAt"):
+                        reason = "stream offline"
+                        break
+                if stop.is_set():
+                    reason = "stopped"
+            except (socket.timeout, TimeoutError):
+                reason = "idle timeout"
+            except YouTubeError as e:
+                reason, error, status, ereason = "error", str(e)[:300], e.status, e.reason
+            except Exception as e:  # includes a read interrupted by stop_stream()
+                if stop.is_set():
+                    reason = "stopped"
+                else:
+                    reason, error = "error", repr(e)[:300]
+            finally:
+                self._st_resp = None
+                if resp is not None:
+                    try:
+                        resp.close()
+                    except Exception:
+                        pass
+            seconds = round(time.time() - opened, 1)
+            self.stream_event("close", seconds=seconds, responses=responses, messages=messages, reason=reason,
+                              error=error, status=status, errorReason=ereason)
+            if reason == "error" and ereason in ("liveChatEnded", "liveChatNotFound", "liveChatDisabled", "LIVE_CHAT_ENDED", "LIVE_CHAT_DISABLED"):
+                reason = "chat ended"  # not a streaming problem: the chat itself is over
+            if reason in ("stopped", "stream offline", "chat ended") or stop.is_set():
+                if reason in ("stream offline", "chat ended"):
+                    self.poke()  # let a regular read confirm the chat ended
+                break
+            if responses == 0 and reason in ("error", "server closed", "idle timeout"):
+                # Streaming isn't working: go back to regular reads and try again later
+                self._st_failures += 1
+                wait = STREAM_RETRY[min(self._st_failures, len(STREAM_RETRY)) - 1]
+                self._st_retry_at = time.time() + wait
+                self._st_set("waiting", error=error or f"Streaming connected but sent no chat data ({reason}).")
+                self.stream_event("fallback", error=error, status=status, retryIn=wait)
+                self.poke()
+                return
+            # Connection ended normally (or after working for a while): reconnect where it left off.
+            # Never reconnect faster than a regular read would, so a bad connection can't use more quota than reading.
+            if seconds < MIN_POLL_SECONDS:
+                stop.wait(MIN_POLL_SECONDS - seconds)
+        if self._st_state in ("live", "connecting"):
+            self._st_set("off")
+        self.poke()
+
+    def _record_check(self, items, new):
+        """Compare a regular read made while streaming with what streaming delivered."""
+        start = getattr(self, "_st_first_ms", None)
+        covered = [m for m in new if start and m["published_at"] >= start]
+        missed = [m for m in covered if now_ms() - m["published_at"] > STREAM_GRACE_MS]
+        self.stream_event("check", items=len(items), new=len(new), missed=len(missed),
+                          late=len(covered) - len(missed), missedAgeS=[int((now_ms() - m["published_at"]) / 1000) for m in missed][:50])
+
+    def stream_report(self, hours=24):
+        since = now_ms() - int(hours * 3600 * 1000)
+        with self.db.lock, self.db.conn:  # tidy up old test data
+            self.db.conn.execute("DELETE FROM stream_events WHERE ts < ?", (now_ms() - STREAM_KEEP_DAYS * 86400000,))
+        rows = self.db.q("SELECT ts, kind, data FROM stream_events WHERE ts >= ? ORDER BY id", (since,))
+        ev = [{"ts": r["ts"], "kind": r["kind"], **json.loads(r["data"])} for r in rows]
+
+        def stats(xs):
+            xs = sorted(xs)
+            if not xs:
+                return {"count": 0}
+            pick = lambda p: xs[min(len(xs) - 1, int(p * len(xs)))]
+            return {"count": len(xs), "min": xs[0], "median": pick(0.5), "p90": pick(0.9), "max": xs[-1]}
+
+        by = lambda k: [e for e in ev if e["kind"] == k]
+        closes, opens, checks = by("close"), by("open"), by("check")
+        reasons = {}
+        for c in closes:
+            reasons[c["reason"]] = reasons.get(c["reason"], 0) + 1
+        types = {}
+        for e in by("types"):
+            d = types.setdefault(e["src"], {})
+            for t, n in e["counts"].items():
+                d[t] = d.get(t, 0) + n
+        latency = {src: stats([e["lat"] for e in by("msg") if e["src"] == src]) for src in ("stream", "poll", "check")}
+        streamed_s = sum(c["seconds"] for c in closes if c["responses"])
+        return {
+            "report": "Chat Control streaming test",
+            "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "hours": hours,
+            "note": "Counts and timings only; no message text or usernames. Latency is milliseconds from YouTube's "
+                    "publish time to the server receiving the message.",
+            "switch": [{"ts": e["ts"], "on": e["on"]} for e in by("switch")],
+            "current": self.streaming_status(),
+            "connections": {
+                "opened": len(opens), "resumed": sum(1 for o in opens if o.get("resumed")),
+                "withData": sum(1 for c in closes if c["responses"]),
+                "secondsOpen": stats([c["seconds"] for c in closes if c["responses"]]),
+                "responsesPer": stats([c["responses"] for c in closes if c["responses"]]),
+                "messagesPer": stats([c["messages"] for c in closes if c["responses"]]),
+                "closeReasons": reasons,
+                "timeToFirstDataMs": stats([e["ms"] for e in by("first")]),
+                "contentTypes": sorted({e.get("contentType", "") for e in by("connected")}),
+                "errors": [{"ts": c["ts"], "status": c.get("status"), "error": c.get("error")} for c in closes if c.get("error")][:100],
+            },
+            "fallbacks": [{"ts": e["ts"], "status": e.get("status"), "error": e.get("error"), "retryInS": e.get("retryIn")} for e in by("fallback")],
+            "quota": {
+                "streamingUnits": len(opens) * COST[("GET", STREAM_PATH)],
+                "checkUnits": len(checks) * COST[("GET", "liveChat/messages")],
+                "streamingSecondsWithData": round(streamed_s),
+                "regularReadsWouldHaveCost": int(streamed_s / MIN_POLL_SECONDS) * COST[("GET", "liveChat/messages")],
+                "caveat": "Units as counted by Chat Control (5 per connection). Compare with Google Cloud's quota page for the same day "
+                          "in case Google charges more for long connections.",
+            },
+            "latencyMs": latency,
+            "eventTypes": types,
+            "missedCheck": {
+                "checks": len(checks), "missed": sum(c["missed"] for c in checks), "late": sum(c["late"] for c in checks),
+                "missedAgeS": [a for c in checks for a in c["missedAgeS"]][:200],
+            },
+            "events": [e for e in ev if e["kind"] not in ("msg", "types")][-3000:],
+        }
 
     # ---------- AutoMod ----------
     AUTOMOD = {"email": None, "name": "🤖 AutoMod"}
@@ -637,9 +961,20 @@ class YouTube:
                     if not self.live_chat_id() and self.db.yt_get("auto_find", True) and time.time() >= self._next_find:
                         self._next_find = time.time() + FIND_LIVE_EVERY
                         await run_in_threadpool(self.find_live)
-                    if self.live_chat_id():
+                    chat = self.live_chat_id()
+                    self.manage_stream(chat)
+                    if chat and self.stream_live(chat):
+                        # Streaming is delivering chat; only an occasional regular read to check it isn't missing anything
+                        if time.time() >= self._next_check:
+                            self._next_check = time.time() + STREAM_CHECK_EVERY
+                            await run_in_threadpool(self.poll_once, True)
+                        wait = 15
+                    elif chat:
+                        self._next_check = time.time() + STREAM_CHECK_EVERY
                         wait = await run_in_threadpool(self.poll_once)
                         self.last_error = None if self.last_error == "The live chat ended." else self.last_error
+                else:
+                    self.manage_stream(None)
             except YouTubeError as e:
                 self.last_error = str(e)
                 wait = 60 if e.reason in ("quotaExceeded", "dailyLimitExceeded") else 30
