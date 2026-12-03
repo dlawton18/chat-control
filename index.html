@@ -725,6 +725,7 @@ html, body {
 .saved-poll-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
 .saved-poll-name { font-size: 12px; font-weight: 700; color: var(--text-dim); flex: 1; }
 .saved-poll-count { font-size: 10px; color: var(--text-muted); }
+.tpl-duration { font-size: 11px; padding: 2px 4px; height: 24px; }
 .saved-poll-edit-form { padding: 10px 12px 12px; border-top: 1px solid var(--border-subtle); display: none; }
 .saved-poll-edit-form.open { display: block; }
 .poll-edit-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 4px; margin-top: 10px; }
@@ -1127,7 +1128,7 @@ input[type=number] { -moz-appearance: textfield; }
           <button class="poll-edit-add-opt" id="newPollAddOpt">+ Add option</button>
           <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
             <span style="font-size:11px;color:var(--text-muted)">Runs for</span>
-            <select id="newPollDuration" class="slowmode-select"><option value="1">1 min</option><option value="2">2 min</option><option value="3" selected>3 min</option><option value="5">5 min</option><option value="10">10 min</option></select>
+            <select id="newPollDuration" class="slowmode-select poll-duration" title="How long voting stays open"></select>
             <button class="btn-sm primary" id="newPollStartBtn" style="margin-left:auto">▶ Send Poll</button>
           </div>
           <div id="newPollError" style="display:none;font-size:11px;color:var(--red);margin-top:6px"></div>
@@ -3154,9 +3155,9 @@ const GUIDE_ITEMS = [
   { perm: 'hof.view', title: '💎 Hall of Fame', body: 'The Hall of Fame tab keeps memorable messages. Add one with the 💎 button on a chat message, and remove one from the Hall of Fame tab.' },
   { perm: 'chat.controls', title: '🐢 Slow Mode and Subscribers Only', body: 'Use the switches in the stream bar. Set the slow mode delay in seconds next to its switch.' },
   { perm: 'polls.viewActive', title: '📊 Active Poll', body: 'The Polls tab shows the running poll with live results, or "No Active Poll" when nothing is running.' },
-  { perm: 'polls.end', title: '⏹ Ending Polls', body: 'Click End Poll to close voting early. Polls also end on their own when the timer runs out.' },
-  { perm: 'polls.runNew', title: '➕ New Poll', body: 'Write a question and up to four options under New Poll and click Send Poll. One-off polls are not saved as templates and keep no stats.' },
-  { perm: 'polls.runTemplate', title: '▶ Poll Templates', body: 'Click Start on a saved template to run it. Template runs count toward that template\'s stats and appear in Recent Polls.' },
+  { perm: 'polls.end', title: '⏹ Ending Polls', body: 'Click End Poll to close voting at any time. Polls with a time limit also end on their own when it runs out; polls set to ∞ stay open until someone clicks End Poll.' },
+  { perm: 'polls.runNew', title: '➕ New Poll', body: 'Write a question and up to four options under New Poll, pick how long it runs (∞ keeps it open until ended), and click Send Poll. One-off polls are not saved as templates and keep no stats.' },
+  { perm: 'polls.runTemplate', title: '▶ Poll Templates', body: 'Pick how long it runs (1, 5, 10 or 30 minutes, or ∞ to keep it open until ended), then click Start on a saved template. Template runs count toward that template\'s stats and appear in Recent Polls.' },
   { perm: 'polls.createTemplate', title: '✏ Managing Templates', body: 'Create a template with + New Poll Template, or click Edit on one to change or delete it.' },
   { perm: 'appeals.view', title: '⚖ Appeals', body: 'The Appeals tab lists unban requests from banned viewers.' },
   { perm: 'appeals.act', title: '⚖ Deciding Appeals', body: 'Open an appeal to read the statement, check the evidence and mod log, reveal the contact email, and Approve (unbans) or Deny.' },
@@ -4188,7 +4189,7 @@ function renderTemplates() {
       <div class="saved-poll-count">${t.runs} run${t.runs !== 1 ? 's' : ''}</div>
       ${can('polls.editTemplate') ? `<button class="btn-sm secondary" style="font-size:10px;padding:4px 8px;display:inline-flex;align-items:center;gap:4px" data-edit="${t.id}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>Edit</button>` : ''}
       ${can('polls.stats') ? `<button class="btn-sm secondary" style="font-size:10px;padding:4px 8px;display:inline-flex;align-items:center;gap:4px" data-stats="${t.id}" title="View combined stats"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Stats</button>` : ''}
-      ${can('polls.runTemplate') ? `<button class="btn-sm primary" style="font-size:10px;padding:4px 10px" data-start="${t.id}">▶ Start</button>` : ''}`;
+      ${can('polls.runTemplate') ? `<select class="slowmode-select poll-duration tpl-duration" data-duration-for="${t.id}" title="How long voting stays open">${pollDurationOptionsHTML(templateDurations[t.id] ?? POLL_DEFAULT_MINUTES)}</select><button class="btn-sm primary" style="font-size:10px;padding:4px 10px" data-start="${t.id}">▶ Start</button>` : ''}`;
     wrap.appendChild(row);
 
     // Edit form
@@ -4199,6 +4200,11 @@ function renderTemplates() {
     wrap.appendChild(form);
 
     list.appendChild(wrap);
+  });
+
+  // Remember each template's time choice
+  list.querySelectorAll('[data-duration-for]').forEach(sel => {
+    sel.addEventListener('change', () => { templateDurations[sel.dataset.durationFor] = parseInt(sel.value); });
   });
 
   // Wire stats buttons
@@ -4362,7 +4368,21 @@ function endActivePoll() {
   renderActivePoll();
 }
 
+// How long a poll stays open. 0 = no time limit: it runs until someone clicks End Poll.
+const POLL_DURATIONS = [[1, '1 min'], [5, '5 min'], [10, '10 min'], [30, '30 min'], [0, '∞']];
+const POLL_DEFAULT_MINUTES = 5;
+const templateDurations = {}; // template id → minutes picked for its next run (kept across redraws)
+function pollDurationOptionsHTML(selected = POLL_DEFAULT_MINUTES) {
+  return POLL_DURATIONS.map(([v, label]) => `<option value="${v}"${v === selected ? ' selected' : ''}${v === 0 ? ' title="No time limit: ends when someone clicks End Poll"' : ''}>${label}</option>`).join('');
+}
+function durationMsFrom(select) {
+  const mins = parseInt(select ? select.value : POLL_DEFAULT_MINUTES);
+  return mins > 0 ? mins * 60000 : null; // null = until ended
+}
+document.getElementById('newPollDuration').innerHTML = pollDurationOptionsHTML();
+
 function pollRemainingLabel(p) {
+  if (!p.durationMs) return 'no time limit · open until ended';
   const rem = Math.max(0, p.startedAt + p.durationMs - Date.now());
   const m = Math.floor(rem / 60000), sec = Math.floor((rem % 60000) / 1000);
   return m ? `${m}m ${sec}s remaining` : `${sec}s remaining`;
@@ -4402,7 +4422,7 @@ function renderActivePoll() {
 // Countdown and auto-end (vote counts come from YouTube once connected)
 setInterval(() => {
   if (!activePoll) return;
-  if (Date.now() >= activePoll.startedAt + activePoll.durationMs) { endActivePoll(); return; }
+  if (activePoll.durationMs && Date.now() >= activePoll.startedAt + activePoll.durationMs) { endActivePoll(); return; }
   if (document.getElementById('tab-polls')?.classList.contains('active')) renderActivePoll();
 }, 1000);
 
@@ -4436,7 +4456,7 @@ document.getElementById('newPollStartBtn').addEventListener('click', () => {
   if (opts.length < 2) { showInlineError('newPollError', 'Enter at least two options.'); return; }
   showInlineError('newPollError', '');
   const go = () => {
-    startPoll({ q, source: 'oneoff', options: opts.map(label => ({ label, votes: 0 })), durationMs: parseInt(document.getElementById('newPollDuration').value) * 60000 });
+    startPoll({ q, source: 'oneoff', options: opts.map(label => ({ label, votes: 0 })), durationMs: durationMsFrom(document.getElementById('newPollDuration')) });
     document.getElementById('newPollQuestion').value = '';
     document.getElementById('newPollOpts').innerHTML = '';
     renderNewPollForm();
@@ -4451,7 +4471,8 @@ document.getElementById('savedTemplatesList').addEventListener('click', e => {
   if (!btn || !can('polls.runTemplate')) return;
   const t = savedTemplates.find(x => x.id === parseInt(btn.dataset.start));
   if (!t || !t.options.filter(Boolean).length) return;
-  const go = () => startPoll({ q: t.name, source: 'template', templateId: t.id, options: t.options.filter(Boolean).map(label => ({ label, votes: 0 })), durationMs: 3 * 60000 });
+  const durSel = document.querySelector(`[data-duration-for="${t.id}"]`);
+  const go = () => startPoll({ q: t.name, source: 'template', templateId: t.id, options: t.options.filter(Boolean).map(label => ({ label, votes: 0 })), durationMs: durationMsFrom(durSel) });
   if (activePoll) showConfirm('Replace the active poll?', 'The current poll ends now and "' + t.name + '" starts.', 'Start', 'primary', () => { endActivePoll(); go(); });
   else go();
 });
