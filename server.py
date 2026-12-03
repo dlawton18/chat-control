@@ -911,10 +911,20 @@ async def api_chat(request):
         after = 0
     stream = db.yt_get("stream")
     chat_id = stream.get("liveChatId") if stream else None
-    rows = db.q("""SELECT m.*, c.created_at FROM chat_messages m LEFT JOIN channel_info c ON c.channel_id = m.channel_id
-                   WHERE m.seq > ? AND m.live_chat_id = ? ORDER BY m.seq LIMIT 1000""", (after, chat_id)) if chat_id else []
+    limit = 1000
     top = db.one("SELECT value FROM meta WHERE key='chat_seq'")
-    return JSONResponse({"messages": [chat_row(r) for r in rows], "seq": int(top["value"]) if top else 0,
+    seq = int(top["value"]) if top else 0
+    base = "SELECT m.*, c.created_at FROM chat_messages m LEFT JOIN channel_info c ON c.channel_id = m.channel_id "
+    if not chat_id:
+        rows = []
+    elif after == 0:
+        # first load: the newest messages (the dashboard keeps at most 1000), then updates from here on
+        rows = db.q(base + "WHERE m.live_chat_id = ? AND m.seq <= ? ORDER BY m.published_at DESC LIMIT ?", (chat_id, seq, limit))[::-1]
+    else:
+        rows = db.q(base + "WHERE m.seq > ? AND m.live_chat_id = ? ORDER BY m.seq LIMIT ?", (after, chat_id, limit))
+        if len(rows) == limit:
+            seq = rows[-1]["seq"]  # more to come: continue from here next time instead of skipping ahead
+    return JSONResponse({"messages": [chat_row(r) for r in rows], "seq": seq,
                          "liveChatId": chat_id, "status": yt.status()})
 
 

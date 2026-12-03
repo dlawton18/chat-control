@@ -39,7 +39,7 @@ QUOTA_STEPS = [(0.60, 20), (0.75, 30), (0.90, 60)]
 STREAM_MAX_QUOTA = 0.60    # streaming reconnects about every 10 seconds, so it pauses once 60% of the quota is used
 QUOTA_OUT_RECHECK = 1800   # after YouTube says the quota is used up, wait this long before trying again
 FIND_LIVE_EVERY = 120      # seconds between automatic checks for a live stream
-KEEP_MESSAGES = 3000       # chat messages kept in the database
+KEEP_MESSAGES = 20000      # chat messages kept in the database (newest by time; about 3 long streams)
 AUTOMOD_MAX_AGE_MS = 10 * 60 * 1000  # AutoMod ignores messages older than this (e.g. history on the first read)
 SPAM_MAX_AGE_MS = 2 * 60 * 1000      # and only times people out for spam from the last 2 minutes
 
@@ -641,7 +641,10 @@ class YouTube:
                               "banned" if banned else "normal"))
                 new_msgs.append(msg)
             # keep the table from growing forever
-            conn.execute(f"DELETE FROM chat_messages WHERE seq < (SELECT COALESCE(MAX(seq), 0) - {KEEP_MESSAGES} FROM chat_messages)")
+            # (by time, not by seq: status changes also advance seq, which used to clear out far more than intended)
+            if new_msgs:
+                conn.execute("DELETE FROM chat_messages WHERE id IN (SELECT id FROM chat_messages ORDER BY published_at DESC "
+                             f"LIMIT -1 OFFSET {KEEP_MESSAGES})")
         self.db.write(w)
         # test data for the stream report: how long each new message took to arrive, and which event types came in
         self.stream_events([("types", {"src": source, "counts": types})] +

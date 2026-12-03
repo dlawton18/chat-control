@@ -61,6 +61,8 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   status TEXT DEFAULT 'normal', timeout_end INTEGER
 );
 CREATE INDEX IF NOT EXISTS chat_seq ON chat_messages(seq);
+CREATE INDEX IF NOT EXISTS chat_time ON chat_messages(published_at);
+CREATE INDEX IF NOT EXISTS chat_channel ON chat_messages(channel_id, published_at);
 CREATE INDEX IF NOT EXISTS chat_channel ON chat_messages(channel_id);
 -- When each viewer's channel was created (for the new-account badge)
 CREATE TABLE IF NOT EXISTS channel_info (channel_id TEXT PRIMARY KEY, created_at INTEGER, fetched_at INTEGER);
