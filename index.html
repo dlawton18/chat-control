@@ -3813,6 +3813,7 @@ function renderStreamingTest(sg) {
   const mins = ms => Math.max(1, Math.round((ms) / 60000));
   let state;
   if (!sg.enabled) state = '<span class="yt-dim">Off · chat is read every 10 seconds</span>';
+  else if (sg.pausedForQuota) state = '<span class="yt-warn-inline">Paused to save quota</span> <span class="yt-dim">· over 60% of today\'s quota is used, so chat uses the regular reads</span>';
   else if (sg.state === 'live') state = `<strong style="color:var(--accent)">Streaming</strong> <span class="yt-dim">· since ${new Date(sg.since).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>`;
   else if (sg.state === 'waiting') state = `<span class="yt-warn-inline">Not working, using regular reads</span> <span class="yt-dim">· tries again in about ${mins(sg.retryAt - Date.now())} min</span>`;
   else if (sg.state === 'connecting') state = '<span class="yt-dim">Connecting…</span>';
@@ -3859,7 +3860,8 @@ function renderYtSettings() {
         </div>
         <label class="yt-auto"><input type="checkbox" id="ytAutoFind" ${st.autoFind ? 'checked' : ''}> Find the live stream automatically (checks every 2 minutes)</label>`;
     }
-    html += `<div class="yt-dim yt-quota">YouTube API used today: ${fmt(st.quotaUsed)} of ${fmt(st.quotaLimit)} units</div>`;
+    html += `<div class="yt-dim yt-quota">YouTube API used today: ${fmt(st.quotaUsed)} of ${fmt(st.quotaLimit)} units · resets at ${new Date(st.quotaResetAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>`;
+    if (!st.quotaOut && st.readEvery > 10) html += `<div class="yt-warn">Today's YouTube quota is running low, so chat is read every ${st.readEvery} seconds to make it last and leave room for bans and deletes.</div>`;
     if (st.lastError) html += `<div class="yt-warn">${escHtml(st.lastError)}</div>`;
     if (canConnect) html += renderStreamingTest(st.streaming || {});
     if (canConnect) html += `<div class="yt-row"><a class="btn-sm secondary yt-btn" href="/auth/youtube">Reconnect channel</a><button class="btn-sm danger" id="ytDisconnectBtn">Disconnect channel</button></div>`;
@@ -5035,8 +5037,10 @@ function updateStreamStatus() {
   const title = document.getElementById('streamTitleText');
   const n = allMessages.length;
   if (pill) {
-    pill.textContent = streamVideoId ? `Connected · ${n} msg${n === 1 ? '' : 's'}` : 'Not connected';
-    pill.classList.toggle('off', !streamVideoId);
+    const quotaOut = typeof ytStatus !== 'undefined' && ytStatus && ytStatus.quotaOut;
+    pill.textContent = quotaOut ? 'Chat paused · YouTube quota used up' : streamVideoId ? `Connected · ${n} msg${n === 1 ? '' : 's'}` : 'Not connected';
+    pill.title = quotaOut ? `New messages and YouTube actions resume at ${new Date(ytStatus.quotaResetAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Moderate in YouTube Studio until then.` : '';
+    pill.classList.toggle('off', !streamVideoId || !!quotaOut);
   }
   const liveTitle = (typeof ytStatus !== 'undefined' && ytStatus && ytStatus.stream && ytStatus.stream.title) || 'TradeifyTV live stream';
   if (title) title.textContent = streamVideoId ? liveTitle : 'No stream connected';

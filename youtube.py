@@ -16,6 +16,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from db import DB, DEFAULT_WORD_LISTS, now_ms
 
@@ -32,6 +33,11 @@ COST = {
     ("GET", "liveBroadcasts"): 1, ("GET", "videos"): 1, ("GET", "channels"): 1,
 }
 MIN_POLL_SECONDS = 10      # never read chat more often than this (quota)
+# As the day's quota runs low, read chat less often so it lasts and leaves room for bans and deletes:
+# (share of the daily quota used, seconds between reads)
+QUOTA_STEPS = [(0.60, 20), (0.75, 30), (0.90, 60)]
+STREAM_MAX_QUOTA = 0.60    # streaming reconnects about every 10 seconds, so it pauses once 60% of the quota is used
+QUOTA_OUT_RECHECK = 1800   # after YouTube says the quota is used up, wait this long before trying again
 FIND_LIVE_EVERY = 120      # seconds between automatic checks for a live stream
 KEEP_MESSAGES = 3000       # chat messages kept in the database
 
@@ -66,9 +72,18 @@ class YouTubeError(Exception):
         self.status, self.reason = status, reason
 
 
+PACIFIC = ZoneInfo("America/Los_Angeles")
+
+
 def pacific_day():
-    # Google resets the daily quota at midnight Pacific time; -8h is close enough year-round for display
-    return (datetime.now(timezone.utc) - timedelta(hours=8)).strftime("%Y-%m-%d")
+    # Google resets the daily quota at midnight Pacific time
+    return datetime.now(PACIFIC).strftime("%Y-%m-%d")
+
+
+def next_quota_reset_ms():
+    now = datetime.now(PACIFIC)
+    midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return int(midnight.timestamp() * 1000)
 
 
 def parse_time(s):
@@ -150,6 +165,9 @@ class YouTube:
             "autoFind": self.db.yt_get("auto_find", True),
             "quotaUsed": used["units"] if used else 0,
             "quotaLimit": DAILY_QUOTA,
+            "quotaOut": self.quota_out(),
+            "quotaResetAt": next_quota_reset_ms(),
+            "readEvery": self.read_every(),
             "lastError": self.last_error,
             "streaming": self.streaming_status(),
         }
@@ -198,7 +216,10 @@ class YouTube:
     def _http_error(e):
         raw = e.read().decode(errors="replace")
         try:
-            err = json.loads(raw).get("error", {})
+            parsed = json.loads(raw)
+            if isinstance(parsed, list) and parsed:  # streaming wraps errors in a list
+                parsed = parsed[0]
+            err = parsed.get("error", {})
         except (ValueError, AttributeError):
             err = {}
         reason = None
@@ -252,21 +273,58 @@ class YouTube:
         url = f"{self.api}/{path}"
         if params:
             url += "?" + urllib.parse.urlencode(params, doseq=True)
-        self._count(COST.get((method, path), 1))
+        if self.quota_out():
+            raise self._quota_error()  # don't keep knocking (YouTube would refuse anyway)
+        self._count(COST.get((method, path), 1), f"{method} {path}")
         try:
             return self._http(method, url, body, {"Authorization": "Bearer " + (token or self._token())})
         except YouTubeError as e:
             if e.status == 401:
                 self._access = None
             if e.reason in ("quotaExceeded", "dailyLimitExceeded"):
-                raise YouTubeError("YouTube's daily API limit is used up. It resets at midnight Pacific time.", e.status, e.reason)
+                self._mark_quota_out()
+                raise self._quota_error()
             raise
 
-    def _count(self, cost):
+    # ---------- daily quota ----------
+    def quota_used(self):
+        row = self.db.one("SELECT units FROM quota WHERE day=?", (pacific_day(),))
+        return row["units"] if row else 0
+
+    def quota_out(self):
+        """True while YouTube has said today's quota is used up (rechecked every 30 minutes, in case it was raised)."""
+        out = getattr(self, "_quota_out", None)
+        return bool(out and out[0] == pacific_day() and time.time() < out[1])
+
+    def _mark_quota_out(self):
+        self._quota_out = (pacific_day(), time.time() + QUOTA_OUT_RECHECK)
+        day = pacific_day()
+        with self.db.lock, self.db.conn:  # show it as used up even if Google counted more than Chat Control did
+            self.db.conn.execute("INSERT INTO quota (day, units) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET units = MAX(units, ?)",
+                                 (day, DAILY_QUOTA, DAILY_QUOTA))
+
+    def _quota_error(self):
+        reset = datetime.fromtimestamp(next_quota_reset_ms() / 1000, ZoneInfo("America/Chicago")).strftime("%-I:%M %p")
+        return YouTubeError(f"YouTube's daily API limit is used up, so Chat Control can't read chat or act on YouTube until it resets "
+                            f"at {reset} Central (midnight Pacific).", 403, "quotaExceeded")
+
+    def read_every(self):
+        """Seconds between regular chat reads, stretched as the day's quota runs low."""
+        frac = self.quota_used() / DAILY_QUOTA
+        secs = MIN_POLL_SECONDS
+        for limit, s in QUOTA_STEPS:
+            if frac >= limit:
+                secs = s
+        return secs
+
+    def _count(self, cost, what="other"):
         day = pacific_day()
         with self.db.lock, self.db.conn:
             self.db.conn.execute("INSERT INTO quota (day, units) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET units = units + ?",
                                  (day, cost, cost))
+            # which kinds of calls the quota goes to (for the stream report)
+            self.db.conn.execute("INSERT INTO quota_by (day, what, calls, units) VALUES (?, ?, 1, ?) "
+                                 "ON CONFLICT(day, what) DO UPDATE SET calls = calls + 1, units = units + ?", (day, what, cost, cost))
 
     def my_channel(self, token):
         r = self.call("GET", "channels", {"part": "snippet", "mine": "true"}, token=token)
@@ -515,6 +573,8 @@ class YouTube:
         try:
             r = self.call("GET", "liveChat/messages", params)
         except YouTubeError as e:
+            if e.reason in ("quotaExceeded", "dailyLimitExceeded"):
+                raise
             if e.reason in ("liveChatEnded", "liveChatNotFound", "liveChatDisabled") or e.status in (403, 404) and "chat" in str(e).lower():
                 self.set_stream(None)
                 self.last_error = ("Live chat is turned off for that stream." if e.reason == "liveChatDisabled"
@@ -527,7 +587,7 @@ class YouTube:
         new = self.store(items, chat, "check" if check else ("poll" if page else "history")) if items else []
         if check:
             self._record_check(items, new)
-        return max(MIN_POLL_SECONDS, int(r.get("pollingIntervalMillis", 0)) / 1000)
+        return max(self.read_every(), int(r.get("pollingIntervalMillis", 0)) / 1000)
 
     def store(self, items, chat, source="poll"):
         """Save chat items (deduplicated by ID) and run AutoMod on new messages. Returns the new messages."""
@@ -632,7 +692,8 @@ class YouTube:
 
     def streaming_status(self):
         # timestamps rather than countdowns, so the status only changes when something actually happens
-        return {"enabled": self.streaming_enabled(), "state": self._st_state,
+        paused = self.streaming_enabled() and (self.quota_out() or self.quota_used() >= STREAM_MAX_QUOTA * DAILY_QUOTA)
+        return {"enabled": self.streaming_enabled(), "state": self._st_state, "pausedForQuota": bool(paused),
                 "since": int(self._st_since * 1000) if self._st_since else None, "error": self._st_error or None,
                 "retryAt": int(self._st_retry_at * 1000) if self._st_state == "waiting" else None}
 
@@ -650,7 +711,8 @@ class YouTube:
     def manage_stream(self, chat):
         """Start or stop the streaming connection to match the switch and the current chat. No network calls."""
         alive = self._st_thread is not None and self._st_thread.is_alive()
-        want = bool(chat) and self.streaming_enabled() and self.connected() and not self.db.yt_get("needs_reconnect")
+        want = (bool(chat) and self.streaming_enabled() and self.connected() and not self.db.yt_get("needs_reconnect")
+                and not self.quota_out() and self.quota_used() < STREAM_MAX_QUOTA * DAILY_QUOTA)
         if alive and (not want or self._st_chat != chat):
             self.stop_stream()
             alive = False
@@ -658,7 +720,8 @@ class YouTube:
             if self._st_state != "off":
                 self._st_set("off")
             return
-        if not alive and time.time() >= self._st_retry_at:
+        if not alive and time.time() >= self._st_retry_at and time.time() - getattr(self, "_st_last_start", 0) >= MIN_POLL_SECONDS:
+            self._st_last_start = time.time()
             self._st_stop = threading.Event()
             self._st_chat = chat
             self._st_set("connecting")
@@ -680,14 +743,20 @@ class YouTube:
         if page_token:
             params["pageToken"] = page_token
         url = f"{self.api}/{STREAM_PATH}?" + urllib.parse.urlencode(params)
-        self._count(COST[("GET", STREAM_PATH)])
+        if self.quota_out():
+            raise self._quota_error()
+        self._count(COST[("GET", STREAM_PATH)], "GET " + STREAM_PATH)
         req = urllib.request.Request(url, headers={"Authorization": "Bearer " + self._token(), "Accept": "application/json"})
         try:
             return urllib.request.urlopen(req, timeout=STREAM_IDLE_TIMEOUT)
         except urllib.error.HTTPError as e:
             if e.code == 401:
                 self._access = None
-            raise self._http_error(e)
+            err = self._http_error(e)
+            if err.reason in ("quotaExceeded", "dailyLimitExceeded"):
+                self._mark_quota_out()
+                raise self._quota_error()
+            raise err
         except (urllib.error.URLError, TimeoutError, socket.timeout) as e:
             raise YouTubeError("Couldn't reach YouTube: " + str(getattr(e, "reason", e)))
 
@@ -793,7 +862,10 @@ class YouTube:
                 reason = "chat ended"  # not a streaming problem: the chat itself is over
             if reason in ("stopped", "stream offline", "chat ended") or stop.is_set():
                 if reason in ("stream offline", "chat ended"):
-                    self.poke()  # let a regular read confirm the chat ended
+                    # The broadcast went offline: leave it to the regular reads to confirm the chat ended,
+                    # and don't open new streaming connections for a while (each would just say "offline" again)
+                    self._st_retry_at = time.time() + STREAM_RETRY[1]
+                    self.poke()
                 break
             if responses == 0 and reason in ("error", "server closed", "idle timeout"):
                 # Streaming isn't working: go back to regular reads and try again later
@@ -846,7 +918,7 @@ class YouTube:
                 d[t] = d.get(t, 0) + n
         latency = {src: stats([e["lat"] for e in by("msg") if e["src"] == src]) for src in ("stream", "poll", "check")}
         streamed_s = sum(c["seconds"] for c in closes if c["responses"])
-        return {
+        report = {
             "report": "Chat Control streaming test",
             "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "hours": hours,
@@ -874,6 +946,7 @@ class YouTube:
                 "caveat": "Units as counted by Chat Control (5 per connection). Compare with Google Cloud's quota page for the same day "
                           "in case Google charges more for long connections.",
             },
+            "quotaByCall": {r["day"]: {} for r in self.db.q("SELECT DISTINCT day FROM quota_by ORDER BY day DESC LIMIT 3")},
             "latencyMs": latency,
             "eventTypes": types,
             "missedCheck": {
@@ -882,6 +955,10 @@ class YouTube:
             },
             "events": [e for e in ev if e["kind"] not in ("msg", "types")][-3000:],
         }
+        for day in report["quotaByCall"]:
+            report["quotaByCall"][day] = {r["what"]: {"calls": r["calls"], "units": r["units"]} for r in self.db.q(
+                "SELECT what, calls, units FROM quota_by WHERE day=? ORDER BY units DESC", (day,))}
+        return report
 
     # ---------- AutoMod ----------
     AUTOMOD = {"email": None, "name": "🤖 AutoMod"}
@@ -977,7 +1054,7 @@ class YouTube:
                     self.manage_stream(None)
             except YouTubeError as e:
                 self.last_error = str(e)
-                wait = 60 if e.reason in ("quotaExceeded", "dailyLimitExceeded") else 30
+                wait = 300 if e.reason in ("quotaExceeded", "dailyLimitExceeded") else 30
             except Exception as e:  # keep the loop alive no matter what
                 self.last_error = "Unexpected error reading chat: " + repr(e)[:200]
                 wait = 30

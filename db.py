@@ -81,6 +81,9 @@ CREATE TABLE IF NOT EXISTS user_yt (
 -- Test data for the streaming chat report: connection timings, delays and counts (no message text or names)
 CREATE TABLE IF NOT EXISTS stream_events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, data TEXT);
 CREATE INDEX IF NOT EXISTS stream_events_ts ON stream_events (ts);
+-- Quota spent per kind of YouTube call per day (Pacific), to see where the daily limit goes
+CREATE TABLE IF NOT EXISTS quota_by (day TEXT NOT NULL, what TEXT NOT NULL, calls INTEGER DEFAULT 0, units INTEGER DEFAULT 0,
+  PRIMARY KEY (day, what));
 """
 
 # Columns added after the first release; added to existing databases on startup
