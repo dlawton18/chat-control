@@ -88,6 +88,7 @@ html, body {
   background: var(--accent); flex-shrink: 0;
   box-shadow: 0 0 5px var(--accent);
 }
+.status-pill.off::before { background: var(--text-muted); box-shadow: none; }
 
 .btn-icon {
   width: 32px; height: 32px; border-radius: 8px; border: none;
@@ -1027,7 +1028,7 @@ input[type=number] { -moz-appearance: textfield; }
       <span class="header-brand-label">Chat Control</span>
     </div>
     <div class="header-right">
-      <div class="status-pill" id="streamStatusPill">▶ Live · 50 msgs</div>
+      <div class="status-pill off" id="streamStatusPill">Not connected</div>
       <div id="accountChip" class="account-chip" style="display:none" title="Signed in with Google">
         <span id="accountAvatar" class="account-avatar"></span>
         <span id="accountName" class="account-name"></span>
@@ -1040,7 +1041,7 @@ input[type=number] { -moz-appearance: textfield; }
 
   <!-- Stream bar -->
   <div class="stream-bar">
-    <div class="stream-title" onclick="toggleStream()" style="cursor:pointer;user-select:none" title="Toggle stream"><span style="color:var(--accent);margin-right:4px">▶</span>TradeifyTV — Market Open Live Stream</div>
+    <div class="stream-title" onclick="toggleStream()" style="cursor:pointer;user-select:none" title="Toggle stream"><span style="color:var(--accent);margin-right:4px">▶</span><span id="streamTitleText">No stream connected</span></div>
     <div class="stream-controls">
       <div class="toggle-wrap">
         <label class="toggle"><input type="checkbox" id="slowToggle"><span class="slider-toggle"></span></label>
@@ -1074,9 +1075,9 @@ input[type=number] { -moz-appearance: textfield; }
   <!-- Tabs -->
   <div class="tabs">
     <button class="tab active" data-tab="chat">Chat</button>
-    <button class="tab" data-tab="queue">Review Queue <span class="badge">3</span></button>
+    <button class="tab" data-tab="queue">Review Queue <span class="badge" style="display:none">0</span></button>
     <button class="tab" data-tab="polls">Polls</button>
-    <button class="tab" data-tab="appeals" id="appealsTab" style="display:none">Appeals <span class="badge" id="appealsBadge">2</span></button>
+    <button class="tab" data-tab="appeals" id="appealsTab" style="display:none">Appeals <span class="badge" id="appealsBadge" style="display:none">0</span></button>
     <button class="tab" data-tab="hof" style="margin-left:auto">💎 Hall of Fame</button>
   </div>
 
@@ -1085,7 +1086,7 @@ input[type=number] { -moz-appearance: textfield; }
 
     <!-- CHAT TAB -->
     <div class="tab-panel active" id="tab-chat">
-      <div class="msg-count" id="msgCount">50 messages — newest first</div>
+      <div class="msg-count" id="msgCount">0 messages</div>
       <div class="chat-list" id="chatList"></div>
       <div class="send-bar">
         <div class="send-bar-label" style="display:flex;align-items:center;gap:8px">
@@ -1472,28 +1473,7 @@ function avatarUrl(name) {
   const seed = encodeURIComponent(name);
   return 'https://api.dicebear.com/7.x/thumbs/svg?seed=' + seed + '&size=40&radius=50';
 }
-const avatars = []; // legacy — replaced by avatarUrl(name)
 
-const names = ['TradeMaster99','SPYbull2024','MarketWatcher','GreenArrows','BullishBob',
-  'CryptoKing','DayTrader_X','OptionsQueen','WallStWatcher','RedArrows',
-  'ThetaGang','VIXtrader','MomentumMike','SwingKing','ScalpingPro'];
-
-const messages_pool = [
-  "LFG SPY to 450!","This setup is insane, buying calls","Great analysis as always!",
-  "Bear gang rise up 🐻","When moon?","Bought the dip, let's go!",
-  "Chart looks textbook, beautiful","First time watching, this is incredible",
-  "SPY going to dump trust me","Love this community",
-  "What's your price target?","Bears were right all along",
-  "Chart pattern looking bullish af","Just entered the trade!",
-  "Best trading stream on YouTube","This is free money lol",
-  "Bears getting cooked today 🐻🔥","Classic breakout setup",
-  "Followed your last call, up 30%!","These levels are key",
-  "Anyone else holding overnight?","New all time high incoming",
-  "Market makers got us again","This is the move right here",
-  "Volume confirming the breakout","Stopped out again smh",
-  "Love how you explain the thesis","Put/call ratio looking interesting",
-  "Market open was wild today","Just subscribed, great content!"
-];
 
 const greylist = ['dump','moon','rug'];
 const blacklist = ['bitches'];
@@ -1666,187 +1646,31 @@ function makeId() { return 'msg_' + (++msgIdCounter); }
 function rand(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 function randInt(a,b) { return Math.floor(Math.random()*(b-a+1))+a; }
 
-// Generate fake messages
+// Chat messages for this session (filled by the YouTube connection)
 const now = Date.now();
 const allMessages = [];
-for (let i = 0; i < 50; i++) {
-  const name = rand(names);
-  const idx = names.indexOf(name);
-  const acctAge = idx < 3 ? randInt(1,25) : randInt(30,2000);
-  const text = rand(messages_pool);
-  allMessages.push({
-    id: makeId(),
-    name,
-    avatarUrl: avatarUrl(name),
-    text,
-    acctAge,
-    ts: now - (50 - i) * 20000,
-    status: 'normal', // normal | deleted | banned | timed_out
-    timeoutEnd: null,
-    isBot: false,
-    channelId: 'UC' + idx.toString().padStart(22,'0'),
-    liveChatMessageId: null, // set by real YouTube API feed; used for /delete-message
-    ytBanId: null,           // set after /ban succeeds; used for /unban
-  });
-}
 
-// Max-length YouTube message (200 chars) at the top for layout testing
-allMessages.unshift({ id: makeId(), name: 'TradeMaster99', avatarUrl: avatarUrl('TradeMaster99'), text: 'Just caught the exact bottom on SPY calls this morning — in at 442, out at 451, that is a clean 9 points in under 2 hours. This is exactly why you watch the VWAP reclaim before entering, patience pays every single time!', acctAge: 540, status: 'normal', timeoutEnd: null, isBot: false, channelId: 'UC' + '0'.padStart(22,'0'), ts: now - 20*60000 });
-
-// Pre-seed a few states
-allMessages[2].status = 'deleted';
-allMessages[7].status = 'timed_out';
-allMessages[7].timeoutEnd = Date.now() + 4*60*1000 + 32*1000;
-allMessages[12].status = 'banned';
-allMessages[3].text = 'The market is going to moon and then dump hard';
-allMessages[5].text = 'bears eat bitches like you for breakfast lmao';
-allMessages[18].acctAge = 3;
-allMessages[22].acctAge = 8;
-// Seed guaranteed @mention messages and context for the mentioned-users demo
-// channelIds below match names.indexOf() so each person has one consistent channelId
-allMessages.unshift({ id: makeId(), name: 'BullishBob', avatarUrl: avatarUrl('BullishBob'), text: 'VWAP reclaim confirmed, I am in long. @TradeMaster99 called this setup perfectly earlier.', acctAge: 400, status: 'normal', timeoutEnd: null, isBot: false, channelId: 'UC0000000000000000000004', ts: now - 5*60000 });
-allMessages.unshift({ id: makeId(), name: 'GreenArrows', avatarUrl: avatarUrl('GreenArrows'), text: 'hard disagree with @TradeMaster99 — volume was too thin for a real breakout, could easily fade back', acctAge: 210, status: 'normal', timeoutEnd: null, isBot: false, channelId: 'UC0000000000000000000003', ts: now - 4*60000 });
-allMessages.unshift({ id: makeId(), name: 'VIXtrader', avatarUrl: avatarUrl('VIXtrader'), text: '@TradeMaster99 @BullishBob what do you two think about the FOMC reaction play this week?', acctAge: 650, status: 'normal', timeoutEnd: null, isBot: false, channelId: 'UC0000000000000000000011', ts: now - 3*60000 });
+// Connected stream (set from Settings → Stream Connection, later by YouTube auto-detect)
+let streamVideoId = null;      // YouTube video ID of the connected live stream
+let streamConnectedAt = null;  // when it was connected (used for VOD timestamps until the API gives real ones)
+let streamSource = null;       // 'manual' | 'api' | 'rss'
 
 const SIXTY_DAYS_MS = 60 * 24 * 60 * 60 * 1000;
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
-// Seed FloodBot spam messages so the spam context window demo works
-const _fbTs = now - 90000;
-allMessages.unshift({ id: makeId(), name: 'FloodBot', avatarUrl: avatarUrl('FloodBot'), text: 'LFG!! MOON!! buy buy buy BUY NOW 🚀🚀🚀', acctAge: 2, status: 'timed_out', timeoutEnd: _fbTs + 10*60000, isBot: false, channelId: 'UCfloodbot0001', ts: _fbTs - 20000 });
-allMessages.unshift({ id: makeId(), name: 'FloodBot', avatarUrl: avatarUrl('FloodBot'), text: 'LFG!! MOON!! buy buy buy BUY NOW 🚀🚀🚀', acctAge: 2, status: 'timed_out', timeoutEnd: _fbTs + 10*60000, isBot: false, channelId: 'UCfloodbot0001', ts: _fbTs - 10000 });
-allMessages.unshift({ id: makeId(), name: 'FloodBot', avatarUrl: avatarUrl('FloodBot'), text: 'LFG!! MOON!! buy buy buy BUY NOW 🚀🚀🚀', acctAge: 2, status: 'timed_out', timeoutEnd: _fbTs + 10*60000, isBot: false, channelId: 'UCfloodbot0001', ts: _fbTs });
+const modLog = []; // filled from the server after sign-in
 
-const modLog = [
-  { name: 'CryptoKing', action: 'Unbanned', reason: 'Appeal Approved', by: 'Drew', time: 'Nov 19, 2026 2:15 PM', date: 'Nov 19, 2026', channelId: 'UC0000000000000000000005', msg: '', isStrike: false, loggedAt: now - 2*60*60*1000, vodUrl: null, vodTime: null, notes: 'Appeal submitted Nov 15. Channel: youtube.com/@cryptoking. Email: cryptoking@gmail.com. Statement: "I was banned after posting a ticker symbol during the stream. I understand it may have looked like spam but I was just responding to another viewer\'s question about what I was trading. I\'ve been a member of this community for over 2 years and genuinely enjoy the daily streams. I would never intentionally spam or disrupt the chat." — No prior bans; pattern was spam not abuse. Approved on review.' },
-  { name: 'CryptoKing', action: 'Timeout 10min', reason: 'Blacklisted language', by: 'Sarah', time: 'Nov 18, 2026 3:30 PM', date: 'Nov 18, 2026', channelId: 'UC0000000000000000000005', msg: 'You guys are idiots buying this trash at the top', isStrike: true, strikeIssuedAt: now - 30*60*1000, blacklistWord: 'idiots', loggedAt: now - 30*60*1000, vodUrl: null, vodTime: null },
-  { name: 'CryptoKing', action: 'Delete', reason: 'Spam', by: 'Drew', time: 'Nov 17, 2026 2:05 PM', date: 'Nov 17, 2026', channelId: 'UC0000000000000000000005', msg: 'Bears always win trust me DUMP incoming', isStrike: true, strikeIssuedAt: now - 2*60*60*1000, loggedAt: now - 26*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_nov17&t=5045s', vodTime: '1:24:05' },
-  { name: 'CryptoKing', action: 'Timeout 10min', reason: 'Spam', by: 'Drew', time: 'Nov 17, 2026 1:40 PM', date: 'Nov 17, 2026', channelId: 'UC0000000000000000000005', msg: 'DUMP DUMP DUMP trust me bro', loggedAt: now - 27*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_nov17&t=4800s', vodTime: '1:20:00' },
-  { name: 'CryptoKing', action: 'Timeout 5min', reason: 'Competitor Promotion', by: 'Sarah', time: 'Nov 14, 2026 9:22 AM', date: 'Nov 14, 2026', channelId: 'UC0000000000000000000005', msg: 'moon moon moon moon when moon', notes: 'Third time this week spamming this. Worth watching — may be building to a ban.', isStrike: true, strikeIssuedAt: now - 3*24*60*60*1000, loggedAt: now - 4*24*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_nov14&t=1342s', vodTime: '22:22' },
-  { name: 'CryptoKing', action: 'Timeout 30min', reason: 'Spam', by: 'Drew', time: 'Sep 10, 2026 11:48 AM', date: 'Sep 10, 2026', channelId: 'UC0000000000000000000005', msg: 'check out our better signals at CryptoAlerts.io', isStrike: true, strikeIssuedAt: now - 70*24*60*60*1000, loggedAt: now - 70*24*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_sep10&t=4128s', vodTime: '1:08:48' },
-  { name: 'AngryBear99', action: 'Banned', reason: 'Hate Speech / Blacklisted Language', by: 'Sarah', time: 'Nov 20, 2026 10:30 AM', date: 'Nov 20, 2026', channelId: 'UCTEST9', msg: 'bears eat bitches like you for breakfast lmao', blacklistWord: 'bitches', loggedAt: now - 15*60*1000, vodUrl: null, vodTime: null },
-  { name: 'RedArrows', action: 'Banned', reason: 'Hate Speech', by: 'Sarah', time: 'Nov 16, 2026 1:42 PM', date: 'Nov 16, 2026', channelId: 'UC0000000000000000000009', msg: '[removed]', loggedAt: now - 2*24*60*60*1000, vodUrl: null, vodTime: null },
-  { name: 'DayTrader_X', action: 'Timeout 5min', reason: 'Spam', by: 'Mike', time: 'Nov 15, 2026 10:11 AM', date: 'Nov 15, 2026', channelId: 'UC0000000000000000000006', msg: 'LFG LFG LFG LFG LFG', loggedAt: now - 3*24*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_nov15&t=611s', vodTime: '10:11' },
-  { name: 'DayTrader_X', action: 'Delete', reason: 'Competitor Promotion', by: 'Drew', time: 'Nov 12, 2026 2:30 PM', date: 'Nov 12, 2026', channelId: 'UC0000000000000000000006', msg: 'better stream over at TradersTV', loggedAt: now - 6*24*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_nov12&t=870s', vodTime: '14:30' },
-];
-
-// Populate modChannels from seed mod names (runs once after allMessages is built)
-['GreenArrows','OptionsQueen','MarketWatcher'].forEach(seedName => {
-  const m = allMessages.find(msg => msg.name === seedName);
-  if (m) modChannels.set(m.channelId, m.name);
-});
 
 // Helper: get active strike count for a channelId
 function activeStrikes(channelId) {
-  return modLog.filter(e => e.channelId === channelId && e.isStrike && (now - e.strikeIssuedAt) < SIXTY_DAYS_MS).length;
+  return modLog.filter(e => e.channelId === channelId && e.isStrike && (Date.now() - e.strikeIssuedAt) < SIXTY_DAYS_MS).length;
 }
 function allStrikes(channelId) {
   return modLog.filter(e => e.channelId === channelId && e.isStrike);
 }
 
-const hofItems = [
-  { name: 'TradeMaster99', channelId: 'UC0000000000000000000000', avatarUrl: avatarUrl('TradeMaster99'), text: 'Called the exact top on SPY yesterday, 445 to the tick. This channel is gold.', date: 'Nov 15, 2026', vodUrl: 'https://youtube.com/watch?v=dQw4w9WgXcQ&t=5432s', vodTime: '1:30:32' },
-  { name: 'BullishBob', channelId: 'UC0000000000000000000004', avatarUrl: avatarUrl('BullishBob'), text: 'Been trading for 15 years and this is the clearest breakout explanation I\'ve ever seen.', date: 'Nov 10, 2026', vodUrl: 'https://youtube.com/watch?v=abc123xyz&t=2748s', vodTime: '45:48' }
-];
+const hofItems = []; // filled from the server after sign-in
 
-const reviewQueue = [
-  {
-    name: 'FloodBot',
-    channelId: 'UCfloodbot0001',
-    avatarUrl: avatarUrl('FloodBot'),
-    flagType: 'spam',
-    flagWord: null,
-    flaggedMsg: 'LFG!! MOON!! buy buy buy BUY NOW 🚀🚀🚀',
-    before: [
-      { name: 'FloodBot', text: 'LFG!! MOON!! buy buy buy BUY NOW 🚀🚀🚀' },
-      { name: 'FloodBot', text: 'LFG!! MOON!! buy buy buy BUY NOW 🚀🚀🚀' }
-    ],
-    after: [],
-    ts: now - 90000,
-    vodUrl: 'https://youtube.com/watch?v=live_nov20&t=120s', vodTime: '0:02:00'
-  },
-  {
-    name: 'DayTrader_X',
-    channelId: 'UC0000000000000000000006',
-    avatarUrl: avatarUrl('DayTrader_X'),
-    flagWord: 'scam',
-    flaggedMsg: 'This market is total garbage, scam all you bulls for buying in',
-    before: [
-      { name: 'DayTrader_X', text: 'SPY is so overbought right now it\'s insane' },
-      { name: 'DayTrader_X', text: 'Nobody buying this deserves to make money' }
-    ],
-    after: [
-      { name: 'DayTrader_X', text: 'Whatever ignore me' },
-      { name: 'DayTrader_X', text: 'Going back to crypto' }
-    ],
-    ts: now - 15 * 60000,
-    vodUrl: 'https://youtube.com/watch?v=live_nov20&t=750s', vodTime: '0:12:30'
-  },
-  {
-    name: 'CryptoKing',
-    channelId: 'UC0000000000000000000005',
-    avatarUrl: avatarUrl('CryptoKing'),
-    flagWord: 'idiots',
-    flaggedMsg: 'You guys are idiots buying this trash at the top',
-    before: [
-      { name: 'CryptoKing', text: 'I called the dump' },
-      { name: 'CryptoKing', text: 'Bears always win' }
-    ],
-    after: [
-      { name: 'CryptoKing', text: 'LMAO at all you bulls' },
-      { name: 'CryptoKing', text: 'See you at 400' }
-    ],
-    ts: now - 11 * 60000,
-    vodUrl: 'https://youtube.com/watch?v=live_nov20&t=540s', vodTime: '0:09:00'
-  },
-  {
-    name: 'UnknownUser1',
-    channelId: 'UCunknownuser01',
-    avatarUrl: avatarUrl('UnknownUser1'),
-    flagWord: 'RocketTrades.io',
-    flaggedMsg: 'Check out RocketTrades.io for 10x better signals than this stream',
-    before: [
-      { name: 'UnknownUser1', text: 'Just found this channel' }
-    ],
-    after: [
-      { name: 'UnknownUser1', text: 'Use code ROCKET for 50% off' },
-      { name: 'UnknownUser1', text: 'Way better than here' }
-    ],
-    ts: now - 7 * 60000,
-    vodUrl: 'https://youtube.com/watch?v=live_nov20&t=380s', vodTime: '0:06:20'
-  },
-  {
-    name: 'AngryBear99',
-    channelId: 'UCTEST9',
-    avatarUrl: avatarUrl('AngryBear99'),
-    flagWord: 'bitches',
-    flaggedMsg: 'bears eat bitches like you for breakfast lmao',
-    before: [
-      { name: 'AngryBear99', text: 'market is cooked' },
-      { name: 'AngryBear99', text: 'short everything' }
-    ],
-    after: [
-      { name: 'AngryBear99', text: 'told you so' }
-    ],
-    ts: now - 4 * 60000,
-    vodUrl: 'https://youtube.com/watch?v=live_nov20&t=820s', vodTime: '0:13:40'
-  },
-  {
-    name: 'RedArrows',
-    avatarUrl: avatarUrl('RedArrows'),
-    flagWord: null,
-    flaggedMsg: '@TradeMaster99 lucky call bro, you and @BullishBob have been wrong all month. Bears own this market.',
-    before: [
-      { name: 'RedArrows', text: '@BullishBob completely wrong analysis as usual' },
-      { name: 'RedArrows', text: 'short everything right now trust me' }
-    ],
-    after: [
-      { name: 'RedArrows', text: 'mark my words' },
-      { name: 'RedArrows', text: 'down 10% by Friday easy' }
-    ],
-    ts: now - 1 * 60000,
-    vodUrl: 'https://youtube.com/watch?v=live_nov20&t=1180s', vodTime: '0:19:40'
-  }
-];
+const reviewQueue = []; // flagged messages from this session's chat
 
 // ---- Tabs ----
 document.querySelectorAll('.tab').forEach(tab => {
@@ -1955,6 +1779,12 @@ function renderChat() {
   const list = document.getElementById('chatList');
   list.innerHTML = '';
   const displayed = allMessages.slice().reverse();
+  if (typeof updateStreamStatus === 'function') updateStreamStatus();
+  const countEl = document.getElementById('msgCount');
+  if (countEl) countEl.textContent = allMessages.length + ' message' + (allMessages.length === 1 ? '' : 's') + (allMessages.length ? ' — newest first' : '');
+  if (!allMessages.length) {
+    list.innerHTML = '<div style="padding:48px 20px;text-align:center;color:var(--text-muted);font-size:13px;line-height:1.7">No chat messages yet.<br>Live chat shows up here once YouTube is connected.</div>';
+  }
 
   displayed.forEach(msg => {
     const hasGrey = greylist.some(w => msg.text.toLowerCase().includes(w.toLowerCase()));
@@ -2130,26 +1960,12 @@ document.getElementById('clearDisplayBtn').addEventListener('click', () => {
   renderHoF();
 });
 
-// ---- Alias data ---- keyed by channelId (names.indexOf gives consistent IDs)
-const aliasData = {
-  'UC0000000000000000000005': [  // CryptoKing
-    { name: 'CryptoKing', avatarUrl: avatarUrl('CryptoKing'), since: 'Current', current: true },
-    { name: 'CryptoLord', avatarUrl: avatarUrl('CryptoLord'), since: 'Nov 1 – Nov 10' },
-    { name: 'CryptoKing2023', avatarUrl: avatarUrl('CryptoKing2023'), since: 'Before Nov 1' },
-  ],
-  'UC0000000000000000000006': [  // DayTrader_X
-    { name: 'DayTrader_X', avatarUrl: avatarUrl('DayTrader_X'), since: 'Current', current: true },
-    { name: 'DayTraderPro', avatarUrl: avatarUrl('DayTraderPro'), since: 'Oct 15 – Nov 5' },
-  ],
-};
+// ---- Alias data ---- keyed by channelId
+const aliasData = {}; // channelId → past names (filled once YouTube name changes are tracked)
 
 // ---- Mod notes (per channel) ----
 // Free-form notes about a viewer, separate from the mod log. Keyed by channel ID.
-const userNotes = {
-  'UC0000000000000000000005': [  // CryptoKing
-    { id: 1, text: 'Keeps promoting a competitor signals group in DMs according to two viewers. Watch for links.', by: 'Sarah', time: 'Nov 18, 2026 3:42 PM', loggedAt: now - 3*24*60*60*1000, vodUrl: 'https://youtube.com/watch?v=live_nov18&t=2520s', vodTime: '42:00' },
-  ],
-};
+const userNotes = {}; // filled from the server after sign-in
 let noteIdCounter = 1;
 function notesKey(msg) { return msg.channelId || ('name:' + msg.name); }
 function canEditNote(note) {
@@ -3086,6 +2902,8 @@ function relTime(ts) {
 function renderQueue() {
   const list = document.getElementById('queueList');
   list.innerHTML = '';
+  const qBadge = document.querySelector('.tab[data-tab="queue"] .badge');
+  if (qBadge) { qBadge.textContent = reviewQueue.length; qBadge.style.display = reviewQueue.length ? 'inline-flex' : 'none'; }
   if (!reviewQueue.length) {
     list.innerHTML = '<div style="padding:32px 20px;text-align:center;color:var(--text-muted);font-size:13px">No flagged messages.</div>';
     return;
@@ -4266,79 +4084,13 @@ document.getElementById('sendAsToggle').addEventListener('change', renderSendAs)
 })();
 
 // ---- Poll templates ----
-const savedTemplates = [
-  { id: 1, name: 'Bull or Bear Today?', options: ['🐂 Bull', '🐻 Bear'], runs: 47, lastRun: 'Nov 21',
-    periodStats: {
-      'week': { runs:  5, totalVotes:  712, optionVotes: [498,  214] },
-      'month':{ runs: 11, totalVotes: 1850, optionVotes: [1240, 610] },
-      '7d':   { runs:  5, totalVotes:  712, optionVotes: [498,  214] },
-      '30d':  { runs: 11, totalVotes: 1850, optionVotes: [1240, 610] },
-      '90d':  { runs: 25, totalVotes: 4210, optionVotes: [2737, 1473] },
-      'year': { runs: 47, totalVotes: 7823, optionVotes: [4850, 2973] },
-      'all':  { runs: 47, totalVotes: 7823, optionVotes: [4850, 2973] },
-    }},
-  { id: 2, name: 'Best Trade Setup?', options: ['Breakout', 'Pullback', 'Range'], runs: 12, lastRun: 'Nov 19',
-    periodStats: {
-      'week': { runs:  2, totalVotes:  302, optionVotes: [145,  97,  60] },
-      'month':{ runs:  5, totalVotes:  920, optionVotes: [423, 304, 193] },
-      '7d':   { runs:  2, totalVotes:  302, optionVotes: [145,  97,  60] },
-      '30d':  { runs:  5, totalVotes:  920, optionVotes: [423, 304, 193] },
-      '90d':  { runs: 10, totalVotes: 1830, optionVotes: [842, 622, 366] },
-      'year': { runs: 12, totalVotes: 2156, optionVotes: [992, 711, 453] },
-      'all':  { runs: 12, totalVotes: 2156, optionVotes: [992, 711, 453] },
-    }},
-  { id: 3, name: 'Top Sector This Week?', options: ['Tech', 'Energy', 'Financials', 'Healthcare'], runs: 8, lastRun: 'Nov 17',
-    periodStats: {
-      'week': { runs:  1, totalVotes:  156, optionVotes: [ 65,  44,  30,  17] },
-      'month':{ runs:  3, totalVotes:  480, optionVotes: [192, 139,  96,  53] },
-      '7d':   { runs:  1, totalVotes:  156, optionVotes: [ 65,  44,  30,  17] },
-      '30d':  { runs:  3, totalVotes:  480, optionVotes: [192, 139,  96,  53] },
-      '90d':  { runs:  6, totalVotes:  980, optionVotes: [382, 274, 206, 118] },
-      'year': { runs:  8, totalVotes: 1340, optionVotes: [523, 362, 281, 174] },
-      'all':  { runs:  8, totalVotes: 1340, optionVotes: [523, 362, 281, 174] },
-    }},
-  { id: 4, name: 'Whats your sentiment today?', options: ['🐂 Bullish', '🐻 Bearish', '🔪 Chop'], runs: 0, lastRun: '—',
-    periodStats: {
-      'week': { runs: 0, totalVotes: 0, optionVotes: [0, 0, 0] },
-      'month':{ runs: 0, totalVotes: 0, optionVotes: [0, 0, 0] },
-      '7d':   { runs: 0, totalVotes: 0, optionVotes: [0, 0, 0] },
-      '30d':  { runs: 0, totalVotes: 0, optionVotes: [0, 0, 0] },
-      '90d':  { runs: 0, totalVotes: 0, optionVotes: [0, 0, 0] },
-      'year': { runs: 0, totalVotes: 0, optionVotes: [0, 0, 0] },
-      'all':  { runs: 0, totalVotes: 0, optionVotes: [0, 0, 0] },
-    }},
-  { id: 5, name: 'How are you doing today?', options: ['🟩 Green', '🟥 Red', '➖ Flat'], runs: 0, lastRun: '—',
-    periodStats: {
-      'week': { runs: 0, totalVotes: 0, optionVotes: [0, 0, 0] },
-      'month':{ runs: 0, totalVotes: 0, optionVotes: [0, 0, 0] },
-      '7d':   { runs: 0, totalVotes: 0, optionVotes: [0, 0, 0] },
-      '30d':  { runs: 0, totalVotes: 0, optionVotes: [0, 0, 0] },
-      '90d':  { runs: 0, totalVotes: 0, optionVotes: [0, 0, 0] },
-      'year': { runs: 0, totalVotes: 0, optionVotes: [0, 0, 0] },
-      'all':  { runs: 0, totalVotes: 0, optionVotes: [0, 0, 0] },
-    }},
-];
-let templateIdCounter = Math.max(...savedTemplates.map(t => t.id));
+const savedTemplates = []; // filled from the server after sign-in
+let templateIdCounter = 0;
 let expandedTemplateId = null;
 
 // ---- Recent Polls Data ----
 // ts = timestamp when poll was run (used for week/month filtering)
-const recentPollsData = [
-  { id: 'r1', q: 'Bull or Bear on SPY?', date: 'Nov 21', ts: new Date('2026-11-21T14:00:00').getTime(), votes: 189, options: [
-    { label: '🐂 Bull', pct: 71, votes: 134 }, { label: '🐻 Bear', pct: 29, votes: 55 }] },
-  { id: 'r2', q: 'Rate the open today?', date: 'Nov 20', ts: new Date('2026-11-20T09:45:00').getTime(), votes: 302, options: [
-    { label: '🔥 Hot', pct: 54, votes: 163 }, { label: '😐 Meh', pct: 31, votes: 94 }, { label: '❄️ Cold', pct: 15, votes: 45 }] },
-  { id: 'r3', q: 'Best Trade Setup?', date: 'Nov 19', ts: new Date('2026-11-19T10:30:00').getTime(), votes: 211, options: [
-    { label: 'Breakout', pct: 48, votes: 101 }, { label: 'Pullback', pct: 32, votes: 68 }, { label: 'Range', pct: 20, votes: 42 }] },
-  { id: 'r4', q: 'Top Sector This Week?', date: 'Nov 17', ts: new Date('2026-11-17T11:00:00').getTime(), votes: 156, options: [
-    { label: 'Tech', pct: 42, votes: 65 }, { label: 'Energy', pct: 28, votes: 44 }, { label: 'Financials', pct: 19, votes: 30 }, { label: 'Healthcare', pct: 11, votes: 17 }] },
-  { id: 'r5', q: 'Bull or Bear on TSLA?', date: 'Nov 14', ts: new Date('2026-11-14T10:00:00').getTime(), votes: 278, options: [
-    { label: '🐂 Bull', pct: 58, votes: 161 }, { label: '🐻 Bear', pct: 42, votes: 117 }] },
-  { id: 'r6', q: 'Best Index to Trade?', date: 'Nov 13', ts: new Date('2026-11-13T13:30:00').getTime(), votes: 194, options: [
-    { label: 'SPY', pct: 44, votes: 85 }, { label: 'QQQ', pct: 33, votes: 64 }, { label: 'IWM', pct: 23, votes: 45 }] },
-  { id: 'r7', q: 'Rate the close yesterday?', date: 'Nov 12', ts: new Date('2026-11-12T16:00:00').getTime(), votes: 143, options: [
-    { label: '🔥 Hot', pct: 38, votes: 54 }, { label: '😐 Meh', pct: 40, votes: 57 }, { label: '❄️ Cold', pct: 22, votes: 32 }] },
-];
+const recentPollsData = []; // filled from the server after sign-in
 let expandedRecentPollId = null;
 
 function renderRecentPolls() {
@@ -4347,6 +4099,7 @@ function renderRecentPolls() {
   list.innerHTML = '';
   // Show only the 5 most recent polls (sorted by ts desc, take first 5)
   const recent = [...recentPollsData].sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 5);
+  if (!recent.length) list.innerHTML = '<div class="poll-empty">No template polls have been run yet.</div>';
   recent.forEach(poll => {
     const isExpanded = expandedRecentPollId === poll.id;
     const topOpt = poll.options.reduce((a, b) => b.pct > a.pct ? b : a);
@@ -4421,7 +4174,7 @@ function showTemplateStats(id) {
 function renderTemplates() {
   const list = document.getElementById('savedTemplatesList');
   if (!list) return;
-  list.innerHTML = '';
+  list.innerHTML = savedTemplates.length ? '' : '<div class="poll-empty">No saved templates.</div>';
   savedTemplates.forEach(t => {
     const wrap = document.createElement('div');
     wrap.className = 'saved-poll';
@@ -4578,11 +4331,7 @@ document.getElementById('newTemplateBtn').addEventListener('click', () => {
 
 // ---- Active poll ----
 // source: 'template' (counts toward template stats and Recent Polls) or 'oneoff' (nothing saved)
-let activePoll = {
-  q: 'Bull or Bear on SPY today?', source: 'template', templateId: 1,
-  options: [{ label: '🐂 Bull', votes: 153 }, { label: '🐻 Bear', votes: 94 }],
-  startedAt: Date.now() - 2 * 60000, durationMs: 5 * 60000,
-};
+let activePoll = null;
 
 function startPoll(poll) {
   activePoll = Object.assign({ startedAt: Date.now(), startedByMe: true }, poll);
@@ -4650,16 +4399,12 @@ function renderActivePoll() {
   });
 }
 
-// Demo vote feed + countdown (real votes come from YouTube once connected)
+// Countdown and auto-end (vote counts come from YouTube once connected)
 setInterval(() => {
   if (!activePoll) return;
   if (Date.now() >= activePoll.startedAt + activePoll.durationMs) { endActivePoll(); return; }
-  if (Math.random() < 0.7) {
-    const o = activePoll.options[Math.floor(Math.random() * activePoll.options.length)];
-    o.votes += 1 + Math.floor(Math.random() * 3);
-  }
   if (document.getElementById('tab-polls')?.classList.contains('active')) renderActivePoll();
-}, 1500);
+}, 1000);
 
 // ---- New Poll (one-off) ----
 function renderNewPollForm() {
@@ -4829,57 +4574,7 @@ renderTemplates();
 renderRecentPolls();
 
 // ---- Unban Appeals ----
-const appealRequests = [
-  {
-    id: 1, name: 'RocketTrader99', channel: 'youtube.com/@rockettrader99',
-    email: 'rockettrader99@gmail.com',
-    date: 'Nov 15, 2026', status: 'pending',
-    defense: "I was banned after posting a ticker symbol during the stream. I understand it may have looked like spam but I was just responding to another viewer's question about what I was trading. I've been a member of this community for over 2 years and genuinely enjoy the daily streams. I would never intentionally spam or disrupt the chat. Please consider reinstating my access.",
-    attachments: [
-      'https://drive.google.com/file/d/1A2B3C4D5E6F/view?usp=sharing',
-      'https://drive.google.com/file/d/9X8W7V6U5T4S/view?usp=sharing'
-    ],
-    modLog: [
-      { date: 'Nov 15', action: 'ban', note: 'Repeated ticker spam — 5 messages in 2 min', mod: 'StreamMod_Jay' },
-      { date: 'Oct 22', action: 'timeout', note: '10-min timeout for self-promo link', mod: 'StreamMod_Jay' },
-      { date: 'Sep 8',  action: 'delete', note: 'Off-topic political comment removed', mod: 'StreamMod_Lee' },
-    ]
-  },
-  {
-    id: 2, name: 'GreenCandleGary', channel: 'youtube.com/@greencandlegary',
-    email: 'greencandlegary@outlook.com',
-    date: 'Nov 17, 2026', status: 'pending',
-    defense: "I believe I was banned by mistake. I sent a message saying 'this is literally manipulation' about a stock I was watching on another screen, not about anything on the stream. I've never broken any rules in this chat. I watch every day and I'm a Super Chat supporter. I'd really appreciate a second look at my account.",
-    attachments: [],
-    modLog: [
-      { date: 'Nov 17', action: 'ban', note: '"manipulation" flagged — ban applied by automod', mod: 'AutoMod' },
-    ]
-  },
-  {
-    id: 3, name: 'BearTrap_Brenda', channel: 'youtube.com/@beartrapbrenda',
-    email: 'brendajones1988@gmail.com',
-    date: 'Nov 10, 2026', status: 'denied',
-    defense: "It was a joke and everyone was laughing. I said 'bears eat bitches for breakfast' as a meme from another trading server — I didn't mean it as an attack. I shouldn't have been banned for that.",
-    attachments: [],
-    modLog: [
-      { date: 'Nov 10', action: 'ban', note: 'Said "bears eat bitches like you for breakfast" — blacklisted word, targeted at another viewer', mod: 'StreamMod_Jay' },
-      { date: 'Oct 31', action: 'timeout', note: 'Harassment of another viewer', mod: 'StreamMod_Lee' },
-      { date: 'Oct 15', action: 'timeout', note: 'Repeated hate-speech variants', mod: 'StreamMod_Jay' },
-      { date: 'Sep 20', action: 'delete', note: 'Slur removed', mod: 'StreamMod_Lee' },
-    ]
-  },
-  {
-    id: 4, name: 'VolatilityVince', channel: 'youtube.com/@volatilityvince',
-    email: 'vincetrade@protonmail.com',
-    date: 'Nov 5, 2026', status: 'approved',
-    defense: "I had no idea that sharing my referral link violated the rules — I genuinely thought it was helpful since another viewer asked where to sign up for options alerts. I've read the full community guidelines now and understand. This won't happen again.",
-    attachments: ['https://drive.google.com/file/d/2Z3Y4X5W6V7U/view?usp=sharing'],
-    modLog: [
-      { date: 'Nov 5',  action: 'ban', note: 'Referral link spam, multiple messages', mod: 'StreamMod_Jay' },
-      { date: 'Oct 28', action: 'delete', note: 'Promo link removed', mod: 'StreamMod_Lee' },
-    ]
-  },
-];
+const appealRequests = []; // filled once the public appeals form exists
 
 function renderAppeals() {
   const list = document.getElementById('appealsList');
@@ -5112,9 +4807,6 @@ renderAppeals();
 // The player shows whichever stream the console is connected to. Today that is a link pasted in
 // Settings → Stream Connection; auto-detect (YouTube API or RSS) will call connectStream() the same way.
 let _streamOpen = false;
-let streamVideoId = null;      // YouTube video ID of the connected live stream
-let streamConnectedAt = null;  // when it was connected (used for VOD timestamps until the API gives real ones)
-let streamSource = null;       // 'manual' | 'api' | 'rss'
 let _embeddedVideoId = null;
 
 // Pull a video ID out of any common YouTube video link: watch?v=, youtu.be/, /live/, /embed/, /shorts/
@@ -5137,6 +4829,19 @@ function connectStream(videoId, source) {
   streamSource = source;
   streamConnectedAt = Date.now();
   refreshStreamPane();
+  updateStreamStatus();
+}
+
+// Header pill + stream bar title reflect whether a stream is connected
+function updateStreamStatus() {
+  const pill = document.getElementById('streamStatusPill');
+  const title = document.getElementById('streamTitleText');
+  const n = allMessages.length;
+  if (pill) {
+    pill.textContent = streamVideoId ? `Connected · ${n} msg${n === 1 ? '' : 's'}` : 'Not connected';
+    pill.classList.toggle('off', !streamVideoId);
+  }
+  if (title) title.textContent = streamVideoId ? 'TradeifyTV live stream' : 'No stream connected';
 }
 
 // VOD link for "right now" on the connected stream, or null if nothing is connected
