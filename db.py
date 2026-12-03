@@ -152,12 +152,20 @@ class DB:
                 for i, (name, opts) in enumerate(DEFAULT_TEMPLATES):
                     self.conn.execute("INSERT INTO poll_templates (name, options, created_at, sort) VALUES (?,?,?,?)",
                                       (name, json.dumps(opts, ensure_ascii=False), now_ms(), i))
+        # Fill in the default blacklist if there's none, it's empty, or it's still the old demo placeholder.
+        # Clear the greylist if it's still the old demo one. Anything someone actually set up is kept.
         row = self.conn.execute("SELECT value FROM settings WHERE key='wordLists'").fetchone()
-        if not row or json.loads(row[0]) == _OLD_PLACEHOLDER:
+        saved = json.loads(row[0]) if row else {}
+        lists = {"black": saved.get("black") or [], "grey": saved.get("grey") or []}
+        if not lists["black"] or lists["black"] == _OLD_PLACEHOLDER["black"]:
+            lists["black"] = DEFAULT_WORD_LISTS["black"]
+        if lists["grey"] == _OLD_PLACEHOLDER["grey"]:
+            lists["grey"] = []
+        if lists != saved:
             with self.lock, self.conn:
                 self.conn.execute("""INSERT INTO settings (key, value, updated_at) VALUES ('wordLists', ?, ?)
                                      ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at""",
-                                  (json.dumps(DEFAULT_WORD_LISTS), now_ms()))
+                                  (json.dumps(lists), now_ms()))
                 self.conn.execute("UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key='version'")
         if legacy_access_json:
             self._import_access_json(Path(legacy_access_json))
