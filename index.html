@@ -3777,7 +3777,7 @@ function renderYtSettings() {
       if (canConnect) html += `<a class="btn-sm primary yt-btn" href="/auth/youtube">Reconnect</a>`;
     }
     html += st.stream
-      ? `<div class="yt-line">Live: <strong>${escHtml(st.stream.title || st.stream.videoId)}</strong> <span class="yt-dim">(${st.stream.source === 'auto' ? 'found automatically' : 'from link'})</span></div>`
+      ? `<div class="yt-line">${st.stream.scheduled ? 'Scheduled' : 'Live'}: <strong>${escHtml(st.stream.title || st.stream.videoId)}</strong> <span class="yt-dim">(${st.stream.source === 'auto' ? 'found automatically' : 'from link'}${st.stream.scheduled ? ' · chat is connected before the stream starts' : ''})</span></div>`
       : `<div class="yt-line">Live: <span class="yt-dim">no stream connected</span></div>`;
     if (canStream) {
       html += `<div class="yt-row">

@@ -266,11 +266,25 @@ class YouTube:
         if not items:
             raise YouTubeError("YouTube couldn't find that video.")
         v = items[0]
-        chat = v.get("liveStreamingDetails", {}).get("activeLiveChatId")
+        details = v.get("liveStreamingDetails", {})
+        chat = details.get("activeLiveChatId")
+        upcoming = v.get("snippet", {}).get("liveBroadcastContent") == "upcoming"
         if not chat:
-            raise YouTubeError("That video doesn't have an active live chat. Is the stream live?")
+            # A scheduled (not yet live) stream on the connected channel still has a chat ID on its broadcast
+            b = self.call("GET", "liveBroadcasts", {"part": "snippet,status", "id": vid})
+            bitems = b.get("items") or []
+            if bitems and bitems[0].get("status", {}).get("lifeCycleStatus") not in ("complete", "revoked"):
+                chat = bitems[0].get("snippet", {}).get("liveChatId")
+        if not chat:
+            if not details:
+                raise YouTubeError("That video isn't a live stream.")
+            if details.get("actualEndTime"):
+                raise YouTubeError("That stream has already ended.")
+            raise YouTubeError("That stream doesn't have a live chat Chat Control can reach. Check that chat is turned on, "
+                               "and that the stream belongs to the connected channel.")
         stream = {"videoId": vid, "liveChatId": chat, "title": v["snippet"].get("title", ""), "source": "link",
-                  "startedAt": parse_time(v.get("liveStreamingDetails", {}).get("actualStartTime", ""))}
+                  "scheduled": upcoming,
+                  "startedAt": parse_time(details.get("actualStartTime") or details.get("scheduledStartTime") or "")}
         self.set_stream(stream, user)
         self.apply_pending()
         return stream
@@ -415,7 +429,8 @@ class YouTube:
         except YouTubeError as e:
             if e.reason in ("liveChatEnded", "liveChatNotFound", "liveChatDisabled") or e.status in (403, 404) and "chat" in str(e).lower():
                 self.set_stream(None)
-                self.last_error = "The live chat ended."
+                self.last_error = ("Live chat is turned off for that stream." if e.reason == "liveChatDisabled"
+                                   else "The live chat ended.")
                 return min(30, FIND_LIVE_EVERY)
             raise
         self.db.write(lambda c: self.db.yt_set(c, "page_token", r.get("nextPageToken")))
