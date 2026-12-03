@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-from db import DB, now_ms
+from db import DB, DEFAULT_WORD_LISTS, now_ms
 
 API = "https://www.googleapis.com/youtube/v3"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -31,6 +31,21 @@ COST = {
 MIN_POLL_SECONDS = 10      # never read chat more often than this (quota)
 FIND_LIVE_EVERY = 120      # seconds between automatic checks for a live stream
 KEEP_MESSAGES = 3000       # chat messages kept in the database
+
+
+def term_pattern(term):
+    """Whole-word match for a list term, also catching plurals (s / es / z). Spaces match any spacing."""
+    parts = [re.escape(p) for p in term.lower().split()]
+    return r"(?<!\w)" + r"[\s._-]*".join(parts) + r"(?:s|es|z)?(?!\w)"
+
+
+def find_term(text, word_list):
+    """The list word whose term (or a variant) appears in text, or None."""
+    for w in word_list or []:
+        for term in [w.get("word", "")] + list(w.get("variants") or []):
+            if term and re.search(term_pattern(term), text, re.IGNORECASE):
+                return w.get("word")
+    return None
 
 
 class YouTubeError(Exception):
@@ -507,15 +522,8 @@ class YouTube:
         if m["is_mod"] or m["is_owner"] or m["channel_id"] == self.db.yt_get("channel_id"):
             return
         text_l = m["text"].lower()
-        words = settings.get("wordLists", {}).get("black") if settings.get("wordLists") else [{"word": "bitches", "variants": []}]
-        hit = None
-        for w in words or []:
-            for term in [w.get("word", "")] + list(w.get("variants") or []):
-                if term and term.lower() in text_l:
-                    hit = w.get("word")
-                    break
-            if hit:
-                break
+        words = (settings.get("wordLists") or DEFAULT_WORD_LISTS).get("black")
+        hit = find_term(m["text"], words)
         if hit:
             try:
                 self.delete_message(m["id"])

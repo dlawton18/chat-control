@@ -1478,8 +1478,16 @@ function avatarUrl(name) {
 }
 
 
-const greylist = ['dump','moon','rug'];
-const blacklist = ['bitches'];
+// Every term (words + variants) from the word lists, rebuilt whenever the lists change
+const greylist = [];
+const blacklist = [];
+// Whole-word match that also catches plurals (s / es / z); spaces in a term match any spacing.
+// Same rule as the server's AutoMod.
+function termRegex(term, flags) {
+  const parts = term.toLowerCase().split(/\s+/).filter(Boolean).map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return new RegExp('(?<![\\p{L}\\p{N}_])' + parts.join('[\\s._-]*') + '(?:s|es|z)?(?![\\p{L}\\p{N}_])', flags || 'iu');
+}
+function hasTerm(text, terms) { return terms.some(t => t && termRegex(t).test(text)); }
 
 // Channel mods — keyed by channelId (populated after allMessages is built)
 const modChannels = new Map(); // channelId → displayName
@@ -1685,8 +1693,7 @@ function censorText(text) {
   if (!blacklist.length) return out;
   blacklist.forEach(word => {
     if (!word) return;
-    const esc = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    out = out.replace(new RegExp(esc, 'gi'), match =>
+    out = out.replace(termRegex(word, 'giu'), match =>
       `<span class="blword-censor censored" title="Click to reveal">${match}</span>`
     );
   });
@@ -1708,11 +1715,10 @@ document.addEventListener('click', e => {
 function highlightKeywords(text) {
   let out = escHtml(text);
   greylist.forEach(w => {
-    out = out.replace(new RegExp('\\b'+w+'\\b','gi'), m => `<span class="kw-grey">${m}</span>`);
+    if (w) out = out.replace(termRegex(w, 'giu'), m => `<span class="kw-grey">${m}</span>`);
   });
   blacklist.forEach(w => {
-    const esc = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    out = out.replace(new RegExp(esc,'gi'), m =>
+    if (w) out = out.replace(termRegex(w, 'giu'), m =>
       `<span class="blword-censor censored" title="Click to reveal">${m}</span>`
     );
   });
@@ -1743,8 +1749,8 @@ function renderChat() {
   }
 
   displayed.forEach(msg => {
-    const hasGrey = greylist.some(w => msg.text.toLowerCase().includes(w.toLowerCase()));
-    const hasBlack = blacklist.some(w => msg.text.toLowerCase().includes(w.toLowerCase()));
+    const hasGrey = hasTerm(msg.text, greylist);
+    const hasBlack = hasTerm(msg.text, blacklist);
 
     const item = document.createElement('div');
     let cls = 'chat-item';
@@ -3206,9 +3212,13 @@ document.getElementById('newAcctDays').addEventListener('change', e => {
 });
 
 // ---- Wordlists ----
-// What's shown in Settings is exactly what's enforced (and what gets saved)
-const demoBlacklist = [{word:'bitches',variants:[]}];
-const demoGreylist = [{word:'dump',variants:['d-u-m-p','dum.p']},{word:'moon',variants:['m00n','mooon']},{word:'rug',variants:['rugg','r.u.g']}];
+// What's shown in Settings is exactly what's enforced (and what gets saved). Filled from the server.
+const demoBlacklist = [];
+const demoGreylist = [];
+function rebuildTermLists() {
+  replaceAll(blacklist, demoBlacklist.flatMap(w => [w.word, ...(w.variants || [])]).filter(Boolean));
+  replaceAll(greylist, demoGreylist.flatMap(w => [w.word, ...(w.variants || [])]).filter(Boolean));
+}
 
 function renderWordList(containerId, items) {
   const container = document.getElementById(containerId);
@@ -3330,6 +3340,8 @@ window.addWord = function(list) {
   saveWordLists();
 };
 function saveWordLists() {
+  rebuildTermLists();
+  renderChat();
   save('PUT', '/api/settings/wordLists', { value: { black: demoBlacklist, grey: demoGreylist } });
 }
 
@@ -3876,8 +3888,7 @@ function applyServerState(st) {
   if (set.wordLists) {
     replaceAll(demoBlacklist, set.wordLists.black || []);
     replaceAll(demoGreylist, set.wordLists.grey || []);
-    replaceAll(blacklist, demoBlacklist.map(w => w.word));
-    replaceAll(greylist, demoGreylist.map(w => w.word));
+    rebuildTermLists();
     renderWordList('blacklistWords', demoBlacklist);
     renderWordList('greylistWords', demoGreylist);
     updateWordCounts();

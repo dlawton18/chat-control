@@ -92,6 +92,38 @@ DEFAULT_TEMPLATES = [
 ]
 
 
+# Starting word lists. Blacklist: slurs and their common misspellings (auto-deleted).
+# Greylist: empty. Matching is whole-word and also catches plurals (…s / …es / …z),
+# so variants only need to cover spelling tricks. Admins and Producers edit these in Settings.
+DEFAULT_WORD_LISTS = {
+    "black": [
+        {"word": "nigger", "variants": ["nigga", "niggah", "nigguh", "n1gger", "n1gga", "nigg3r", "n1gg3r", "niqqer", "niqqa",
+                                        "nlgger", "nlgga", "n!gger", "n!gga", "nibba", "n1bba", "sandnigger"]},
+        {"word": "faggot", "variants": ["fag", "f4g", "fagg0t", "f4ggot", "f4gg0t", "faggit", "fagot", "phaggot", "fgt"]},
+        {"word": "retard", "variants": ["retarded", "r3tard", "ret4rd", "r3t4rd", "tard"]},
+        {"word": "tranny", "variants": ["trannie", "tr4nny", "trannies"]},
+        {"word": "dyke", "variants": ["dyk3"]},
+        {"word": "kike", "variants": ["k1ke", "kyke"]},
+        {"word": "chink", "variants": ["ch1nk", "chinky"]},
+        {"word": "spic", "variants": ["spick", "sp1c"]},
+        {"word": "wetback", "variants": ["w3tback"]},
+        {"word": "beaner", "variants": ["b3aner"]},
+        {"word": "gook", "variants": ["g00k"]},
+        {"word": "coon", "variants": ["c00n"]},
+        {"word": "jigaboo", "variants": ["jiggaboo"]},
+        {"word": "porch monkey", "variants": ["porchmonkey"]},
+        {"word": "raghead", "variants": ["rag head"]},
+        {"word": "towelhead", "variants": ["towel head"]},
+        {"word": "paki", "variants": ["p4ki"]},
+    ],
+    "grey": [],
+}
+# The placeholder lists from the demo; replaced by the defaults above if still unchanged
+_OLD_PLACEHOLDER = {"black": [{"word": "bitches", "variants": []}],
+                    "grey": [{"word": "dump", "variants": ["d-u-m-p", "dum.p"]}, {"word": "moon", "variants": ["m00n", "mooon"]},
+                             {"word": "rug", "variants": ["rugg", "r.u.g"]}]}
+
+
 def now_ms():
     return int(time.time() * 1000)
 
@@ -120,6 +152,13 @@ class DB:
                 for i, (name, opts) in enumerate(DEFAULT_TEMPLATES):
                     self.conn.execute("INSERT INTO poll_templates (name, options, created_at, sort) VALUES (?,?,?,?)",
                                       (name, json.dumps(opts, ensure_ascii=False), now_ms(), i))
+        row = self.conn.execute("SELECT value FROM settings WHERE key='wordLists'").fetchone()
+        if not row or json.loads(row[0]) == _OLD_PLACEHOLDER:
+            with self.lock, self.conn:
+                self.conn.execute("""INSERT INTO settings (key, value, updated_at) VALUES ('wordLists', ?, ?)
+                                     ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at""",
+                                  (json.dumps(DEFAULT_WORD_LISTS), now_ms()))
+                self.conn.execute("UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key='version'")
         if legacy_access_json:
             self._import_access_json(Path(legacy_access_json))
 
