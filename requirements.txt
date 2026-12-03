@@ -1,3 +1,5 @@
 fastapi
+starlette
 uvicorn[standard]
 python-dotenv
+itsdangerous

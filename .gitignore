@@ -4,3 +4,6 @@ __pycache__/
 *.pyc
 *.pyo
 .DS_Store
+
+# Access list and other server data (contains emails)
+data/

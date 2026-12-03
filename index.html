@@ -918,6 +918,13 @@ html, body {
 /* ---- Settings panel ---- */
 .settings-section { padding: 16px 20px; border-bottom: 1px solid var(--border-subtle); }
 .settings-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 12px; }
+.account-chip { display: flex; align-items: center; gap: 7px; padding: 3px 4px 3px 3px; border: 1px solid var(--border); border-radius: 20px; font-size: 12px; max-width: 240px; }
+.account-avatar { width: 22px; height: 22px; border-radius: 50%; overflow: hidden; background: var(--bg3); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: var(--accent); flex-shrink: 0; }
+.account-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.account-name { color: var(--text-dim); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-signout { background: var(--bg3); border: none; color: var(--text-muted); border-radius: 14px; padding: 3px 9px; font-size: 11px; cursor: pointer; font-family: inherit; }
+.account-signout:hover { color: var(--text); }
+@media (max-width: 640px) { .account-name { display: none; } }
 .settings-text-input { flex: 1; min-width: 0; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg3); color: var(--text); font-size: 13px; font-family: inherit; outline: none; box-sizing: border-box; }
 .settings-text-input:focus { border-color: var(--accent-border); }
 .access-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--border-subtle); font-size: 12px; }
@@ -1032,6 +1039,11 @@ input[type=number] { -moz-appearance: textfield; }
     </div>
     <div class="header-right">
       <div class="status-pill" id="streamStatusPill">▶ Live · 50 msgs</div>
+      <div id="accountChip" class="account-chip" style="display:none" title="Signed in with Google">
+        <span id="accountAvatar" class="account-avatar"></span>
+        <span id="accountName" class="account-name"></span>
+        <button type="button" id="signOutBtn" class="account-signout">Sign out</button>
+      </div>
       <button class="btn-icon" id="settingsBtn" title="Settings">⚙</button>
       <button class="btn-icon" id="helpBtn" title="Help">?</button>
     </div>
@@ -1651,7 +1663,9 @@ function can(key) {
   return PERMS[key].includes(ROLE_LETTER[role]);
 }
 // Name shown on log entries for panel actions (mod actions still ask for a name in the popup)
-function actorName() { return (typeof lastProducer !== 'undefined' && lastProducer) || ROLE_LABEL[userRole] || 'Unknown'; }
+function actorName() { return (signedInUser && signedInUser.name) || (typeof lastProducer !== 'undefined' && lastProducer) || ROLE_LABEL[userRole] || 'Unknown'; }
+// Set when someone signs in with Google: { email, name, picture, role }. null for demo-password logins.
+let signedInUser = null;
 
 let displayedId = null;
 let currentUserPanelMsg = null;
@@ -2155,7 +2169,9 @@ let noteIdCounter = 1;
 function notesKey(msg) { return msg.channelId || ('name:' + msg.name); }
 function canEditNote(note) {
   if (can('notes.editAny')) return true;
-  return can('notes.editOwn') && !!lastProducer && note.by.toLowerCase() === lastProducer.toLowerCase();
+  if (!can('notes.editOwn')) return false;
+  if (signedInUser) return note.byEmail === signedInUser.email;
+  return !!lastProducer && note.by.toLowerCase() === lastProducer.toLowerCase();
 }
 
 function renderNotesTab(msg) {
@@ -2172,7 +2188,7 @@ function renderNotesTab(msg) {
     form.innerHTML = `
       <textarea id="noteText" maxlength="1000" placeholder="Add a note about this viewer…"></textarea>
       <div class="note-form-row">
-        <input id="noteBy" class="settings-text-input" type="text" placeholder="Your name…" value="${escHtml(lastProducer)}">
+        <input id="noteBy" class="settings-text-input" type="text" placeholder="Your name…" value="${escHtml(signedInUser ? signedInUser.name : lastProducer)}"${signedInUser ? ' readonly title="Signed in with Google"' : ''}>
         <button class="btn-sm primary" id="noteAddBtn">Add Note</button>
       </div>
       <div id="noteError" style="display:none;font-size:11px;color:var(--red)"></div>`;
@@ -2183,7 +2199,7 @@ function renderNotesTab(msg) {
       if (!text || !by) { showInlineError('noteError', !text ? 'Write a note first.' : 'Your name is required.'); return; }
       lastProducer = by;
       const vod = currentVodRef();
-      (userNotes[key] = userNotes[key] || []).unshift({ id: ++noteIdCounter, text, by, time: nowTimeStr(), loggedAt: Date.now(), vodUrl: vod ? vod.url : null, vodTime: vod ? vod.time : null });
+      (userNotes[key] = userNotes[key] || []).unshift({ id: ++noteIdCounter, text, by, byEmail: signedInUser ? signedInUser.email : null, time: nowTimeStr(), loggedAt: Date.now(), vodUrl: vod ? vod.url : null, vodTime: vod ? vod.time : null });
       logAdminAction('Note added', msg.name, msg.channelId, text.length > 80 ? text.slice(0, 80) + '…' : text);
       renderNotesTab(msg);
       activateUserTab('notes');
@@ -3284,6 +3300,7 @@ document.getElementById('settingsBtn').addEventListener('click', () => {
     closeAllPanels();
   } else {
     pushPanel('settingsPanel');
+    loadAccessFromServer(); // refresh the real Access list each time Settings opens
   }
   updateSettingsBtnState();
 });
@@ -3800,21 +3817,50 @@ function renderBannedPanel() {
 }
 
 // ---- Access (Google accounts allowed to sign in) ----
-// Demo data until Google Sign-In exists. Pre-approved accounts become "Connected" on their first sign-in.
-const accessList = [
+// Signed in with Google: the list lives on the server and every change is checked there.
+// Demo-password login: a local demo list that resets on refresh.
+let accessList = [
   { name: 'Drew',  email: 'drew@example.com',  role: 'admin',    status: 'connected' },
   { name: 'Sarah', email: 'sarah@example.com', role: 'producer', status: 'connected' },
   { name: 'Alex',  email: 'alex@example.com',  role: 'host',     status: 'connected' },
   { name: 'Mike',  email: 'mike@example.com',  role: 'mod',      status: 'connected' },
 ];
+let accessFromServer = false;
+
+async function accessApi(method, path, body) {
+  const res = await fetch(path, {
+    method, credentials: 'same-origin',
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Something went wrong. Try again.');
+  return data;
+}
+async function loadAccessFromServer() {
+  if (!signedInUser || !can('access.view')) return;
+  try {
+    const data = await accessApi('GET', '/api/access');
+    accessList = data.accounts;
+    accessFromServer = true;
+    renderAccessList();
+  } catch (e) {
+    showInlineError('accessError', e.message);
+  }
+}
+
 function renderAccessList() {
   const list = document.getElementById('accessList');
   if (!list) return;
   const canEdit = can('access.edit');
   const addRow = document.getElementById('accessAddRow');
   if (addRow) addRow.style.display = canEdit ? 'flex' : 'none';
+  const note = document.querySelector('#settingsAccessSection > div:nth-child(2)');
+  if (note) note.textContent = accessFromServer
+    ? 'Google accounts that can sign in to Chat Control, and their access level. While the Google app is in Testing, each person must also be added as a test user in Google Cloud.'
+    : 'Google accounts that can sign in to Chat Control, and their access level. Demo data: sign in with Google to see and manage the real list.';
   list.innerHTML = '';
-  accessList.forEach((a, i) => {
+  accessList.forEach(a => {
     const row = document.createElement('div');
     row.className = 'access-row';
     const who = document.createElement('div');
@@ -3825,7 +3871,7 @@ function renderAccessList() {
     status.textContent = a.status === 'pre' ? 'Pre-approved' : 'Connected';
     row.appendChild(who);
     row.appendChild(status);
-    if (canEdit) {
+    if (canEdit && !a.locked) {
       const sel = document.createElement('select');
       sel.className = 'slowmode-select';
       ['admin','producer','host','mod'].forEach(r => {
@@ -3833,19 +3879,28 @@ function renderAccessList() {
         o.value = r; o.textContent = ROLE_LABEL[r]; if (r === a.role) o.selected = true;
         sel.appendChild(o);
       });
-      sel.addEventListener('change', () => {
+      sel.addEventListener('change', async () => {
         const old = a.role;
-        a.role = sel.value;
-        logAdminAction('Access level changed', a.name || a.email, '', ROLE_LABEL[old] + ' → ' + ROLE_LABEL[a.role]);
+        try {
+          if (accessFromServer) accessList = (await accessApi('PATCH', '/api/access/' + encodeURIComponent(a.email), { role: sel.value })).accounts;
+          else a.role = sel.value;
+          showInlineError('accessError', '');
+          logAdminAction('Access level changed', a.name || a.email, '', ROLE_LABEL[old] + ' → ' + ROLE_LABEL[sel.value]);
+        } catch (e) { showInlineError('accessError', e.message); }
+        renderAccessList();
       });
       const rm = document.createElement('button');
       rm.className = 'access-remove';
       rm.title = 'Remove access';
       rm.textContent = '✕';
       rm.addEventListener('click', () => {
-        showConfirm('Remove access?', (a.name || a.email) + ' will no longer be able to sign in to Chat Control.', 'Remove', 'danger', () => {
-          accessList.splice(i, 1);
-          logAdminAction('Access removed', a.name || a.email, '', a.email);
+        showConfirm('Remove access?', (a.name || a.email) + ' will no longer be able to sign in to Chat Control.', 'Remove', 'danger', async () => {
+          try {
+            if (accessFromServer) accessList = (await accessApi('DELETE', '/api/access/' + encodeURIComponent(a.email))).accounts;
+            else accessList = accessList.filter(x => x !== a);
+            showInlineError('accessError', '');
+            logAdminAction('Access removed', a.name || a.email, '', a.email);
+          } catch (e) { showInlineError('accessError', e.message); }
           renderAccessList();
         });
       });
@@ -3854,21 +3909,25 @@ function renderAccessList() {
     } else {
       const lbl = document.createElement('span');
       lbl.className = 'access-role-label';
-      lbl.textContent = ROLE_LABEL[a.role];
+      lbl.textContent = ROLE_LABEL[a.role] + (a.locked ? ' · permanent' : '');
+      if (a.locked) lbl.title = 'Set in ADMIN_EMAILS on the server, so it can never be locked out';
       row.appendChild(lbl);
     }
     list.appendChild(row);
   });
 }
-window.addAccess = function() {
+window.addAccess = async function() {
   if (!can('access.edit')) return;
   const emailEl = document.getElementById('accessEmailInput');
   const email = emailEl.value.trim().toLowerCase();
   const role = document.getElementById('accessRoleInput').value;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showInlineError('accessError', 'Enter a valid email address.'); return; }
   if (accessList.some(a => a.email === email)) { showInlineError('accessError', 'That email already has access.'); return; }
+  try {
+    if (accessFromServer) accessList = (await accessApi('POST', '/api/access', { email, role })).accounts;
+    else accessList.push({ name: '', email, role, status: 'pre' });
+  } catch (e) { showInlineError('accessError', e.message); return; }
   showInlineError('accessError', '');
-  accessList.push({ name: '', email, role, status: 'pre' });
   logAdminAction('Access pre-approved', email, '', 'As ' + ROLE_LABEL[role]);
   emailEl.value = '';
   renderAccessList();
@@ -3994,7 +4053,9 @@ function sendingAsChannel() {
   return can('send.channel') && (!can('send.switch') || (t && t.checked));
 }
 function currentSendAccount() {
-  return sendingAsChannel() ? CHANNEL_ACCOUNT : (DEMO_OWN_ACCOUNT[effectiveRole()] || DEMO_OWN_ACCOUNT.mod);
+  if (sendingAsChannel()) return CHANNEL_ACCOUNT;
+  if (signedInUser) return { name: signedInUser.name, acctAge: 9999, channelId: 'google:' + signedInUser.email };
+  return DEMO_OWN_ACCOUNT[effectiveRole()] || DEMO_OWN_ACCOUNT.mod;
 }
 function renderSendAs() {
   const wrap = document.getElementById('sendAsToggleWrap');
@@ -5021,6 +5082,11 @@ function updateViewAsBanner() {
       <div id="loginLogo"><svg style="width:100%;height:auto;display:block" viewBox="0 0 5638 1226" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M5315.96 4.20898C5335.34 -5.53665 5358.94 2.21134 5368.71 21.5693C5378.45 40.901 5370.68 64.5199 5351.35 74.2656L5040.39 230.942H5443.96L5445.2 230.946C5551.01 231.622 5637.43 318.35 5637.43 424.285V1030.25C5637.43 1136.6 5550.33 1223.62 5443.96 1223.62H4455.78C4349.4 1223.62 4262.3 1136.6 4262.3 1030.25V424.285C4262.3 317.935 4349.4 230.943 4455.78 230.942H4829.02L4639.56 120.864C4620.82 110 4614.43 85.9821 4625.29 67.2363C4636.13 48.4906 4660.17 42.1 4678.95 52.9639L4929.89 198.75L5315.96 4.20898ZM4433.37 441.91V564.53H4600.49V1004.68H4723.14V564.53H4890.28V441.91H4433.37ZM4924.02 441.91C4994.07 629.501 5064.21 817.067 5134.05 1004.68H5260.16L5466.74 451.203L5470.2 441.91H5338.95L5197.13 822.02L5055.26 441.91H4924.02Z" fill="#32B86C"/><path d="M3424.36 323.136H3344.6C3320.64 323.136 3303.04 328.379 3291.81 338.865C3281.32 348.602 3276.08 364.705 3276.08 387.174V438.854H3410.88V439.978H3519.83L3631.04 710.733L3687.2 836.562H3688.33L3740 710.733L3845.59 439.978H4003.97L3732.13 1076.99C3717.9 1112.19 3700.31 1140.65 3679.34 1162.37C3659.12 1184.09 3634.41 1199.82 3605.2 1209.56C3576.74 1220.04 3542.67 1225.28 3502.99 1225.28H3405.26V1103.95H3482.77C3512.72 1103.95 3535.93 1098.71 3552.41 1088.22C3569.63 1077.73 3583.48 1060.88 3593.97 1037.66L3613.03 993.442L3410.88 556.514V556.818H3276.08V1037.66H3126.69V556.818H3019.97V438.854H3126.69V373.692C3126.69 323.511 3141.66 285.313 3171.62 259.099C3201.57 232.135 3243.87 218.653 3298.55 218.653H3424.36V323.136ZM2079.54 1037.66H1936.89L1932.39 927.563H1930.15C1912.93 965.761 1884.85 995.721 1845.9 1017.44C1807.71 1038.41 1762.03 1048.9 1708.86 1048.9C1654.2 1048.9 1605.9 1036.54 1563.96 1011.82C1522.77 986.359 1490.57 950.408 1467.35 903.971C1444.89 856.785 1433.66 801.734 1433.66 738.82C1433.66 675.906 1444.89 621.231 1467.35 574.794C1490.57 527.608 1523.15 491.657 1565.08 466.94C1607.02 441.475 1655.32 428.742 1709.98 428.742C1760.91 428.742 1805.84 439.603 1844.78 461.323C1883.72 482.294 1911.43 511.879 1927.9 550.077H1929.02V218.653H2079.54V1037.66ZM2458.74 429.874C2531.38 429.874 2592.41 444.104 2641.84 472.565C2691.26 500.277 2727.58 539.974 2750.79 591.653C2774.76 642.583 2784.49 702.503 2780 771.409H2293.54C2292.54 795.801 2295.18 817.896 2301.48 837.693C2311.97 870.648 2331.43 895.74 2359.89 912.967C2388.35 929.444 2423.17 937.683 2464.36 937.683C2505.54 937.683 2540 929.818 2567.7 914.09C2595.4 897.612 2613.75 875.142 2622.74 846.682H2774.38C2766.14 888.624 2747.8 924.95 2719.34 955.658C2691.64 985.617 2655.32 1008.46 2610.38 1024.19C2566.2 1039.92 2516.41 1047.78 2460.99 1047.78C2393.59 1047.78 2335.18 1035.42 2285.76 1010.71C2236.33 985.242 2198.52 949.291 2172.3 902.855C2146.85 856.418 2134.11 802.866 2134.11 742.199C2134.11 678.535 2147.21 623.111 2173.43 575.925C2200.39 528.739 2238.2 492.788 2286.88 468.071C2336.3 442.605 2393.59 429.874 2458.74 429.874ZM1095.3 428.747C1152.97 428.747 1201.65 436.986 1241.33 453.463C1281.77 469.94 1312.1 494.283 1332.31 526.488C1352.53 558.694 1362.64 598.016 1362.64 644.453V874.765C1362.64 893.489 1366.01 906.972 1372.75 915.21C1379.49 922.7 1389.98 926.444 1404.21 926.444H1427.79V1037.67H1346.92C1310.97 1037.67 1282.52 1029.8 1261.55 1014.08C1240.58 997.598 1227.48 974.005 1222.23 943.297H1219.99C1204.26 975.504 1177.68 1000.97 1140.23 1019.69C1102.8 1038.42 1060.11 1047.78 1012.18 1047.78C947.781 1047.78 896.485 1032.8 858.293 1002.84C820.85 972.882 802.129 931.688 802.129 879.259C802.129 819.34 824.22 772.904 868.402 739.948C913.334 706.994 975.863 690.141 1055.99 689.392L1212.12 688.378L1212.12 639.959C1212.12 606.255 1201.65 581.164 1180.67 564.687C1160.45 548.209 1130.5 539.971 1090.81 539.971C1052.62 539.971 1022.29 547.46 999.826 562.439C978.109 577.419 966.128 599.139 963.881 627.601H817.854C820.85 586.407 833.58 550.831 856.046 520.871C879.26 490.912 911.087 468.068 951.525 452.34C992.712 436.611 1040.64 428.747 1095.3 428.747ZM781.698 432.118C793.68 432.118 803.416 432.866 810.904 434.364V573.675C795.178 571.428 779.827 570.305 764.85 570.305C730.403 570.305 701.197 576.297 677.233 588.28C653.27 599.515 634.549 616.742 621.069 639.96C608.339 662.429 601.225 690.141 599.727 723.097V1037.67H450.33V439.982H586.247L591.864 543.342H594.11C606.841 508.889 628.557 481.925 659.261 462.451C690.713 442.229 726.658 432.118 767.096 432.118H781.698ZM260.602 439.98H399.889V556.821H261.725V856.788C261.725 876.261 266.218 890.493 275.204 899.48C284.19 907.718 298.045 911.838 316.766 911.838H401.012V1037.67H258.354C209.679 1037.67 172.986 1025.68 148.273 1001.72C124.31 977.748 112.328 940.674 112.328 890.492V556.821H0V439.98H112.328V278.199L260.602 253.483V439.98ZM2976.84 1037.66H2827.44V439.978H2976.84V1037.66ZM1085.19 773.652C1041.02 773.652 1008.06 781.517 986.347 797.245C964.63 812.974 953.771 835.07 953.771 863.53C953.772 888.996 963.133 908.844 981.854 923.074C1001.32 937.306 1028.66 944.42 1063.85 944.42C1091.56 944.42 1116.28 939.553 1137.99 929.815C1159.71 920.079 1176.93 906.222 1189.66 888.246C1202.39 870.271 1209.88 849.3 1212.12 825.332V771.668L1085.19 773.652ZM1758.28 546.707C1722.34 546.707 1691.27 554.571 1665.05 570.3C1639.59 585.28 1620.12 607.375 1606.64 636.585C1593.16 665.046 1586.42 699.124 1586.42 738.82C1586.42 798.739 1601.02 845.925 1630.23 880.378C1660.19 914.082 1702.5 930.935 1757.16 930.935C1791.62 930.935 1821.94 923.445 1848.15 908.465C1874.36 893.485 1894.2 873.263 1907.68 847.798C1921.92 821.583 1929.02 791.624 1929.02 757.92V720.845C1929.02 687.889 1922.28 658.305 1908.8 632.091C1895.32 605.876 1875.48 585.28 1849.27 570.3C1823.81 554.571 1793.48 546.707 1758.28 546.707ZM2457.62 537.727C2423.92 537.727 2394.34 544.093 2368.88 556.826C2343.42 569.558 2323.57 587.534 2309.34 610.753C2297.37 630.302 2289.9 652.771 2286.95 678.161H2625.31C2623.01 652.104 2616.17 629.26 2604.77 609.629C2591.29 586.41 2571.81 568.81 2546.36 556.826C2521.65 544.093 2492.06 537.727 2457.62 537.727ZM2976.84 356.84H2827.44V218.653H2976.84V356.84Z" fill="white"/></svg></div>
       <div id="loginSub">Chat Control Panel</div>
       <div id="loginError" style="display:none"></div>
+      <a id="googleLoginBtn" href="/auth/login">
+        <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+        <span>Sign in with Google</span>
+      </a>
+      <div id="loginDivider"><span>or demo password</span></div>
       <input id="loginInput" type="password" placeholder="Enter password…" autocomplete="current-password">
       <button id="loginBtn">Unlock</button>
     </div>`;
@@ -5067,6 +5133,14 @@ function updateViewAsBanner() {
       padding: 9px; cursor: pointer; transition: opacity .15s;
     }
     #loginBtn:hover { opacity: 0.85; }
+    #googleLoginBtn {
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      background: #fff; color: #1f1f1f; border-radius: 7px; padding: 9px;
+      font-size: 14px; font-weight: 600; text-decoration: none; transition: opacity .15s;
+    }
+    #googleLoginBtn:hover { opacity: 0.9; }
+    #loginDivider { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-muted); }
+    #loginDivider::before, #loginDivider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
   `;
   document.head.appendChild(style);
 
@@ -5111,5 +5185,65 @@ function updateViewAsBanner() {
   document.getElementById('devBtnProducer').addEventListener('click', () => devSetRole('producer'));
   document.getElementById('devBtnHost').addEventListener('click', () => devSetRole('host'));
   document.getElementById('devBtnMod').addEventListener('click', () => devSetRole('mod'));
+
+  // ---- Google sign-in ----
+  const LOGIN_ERRORS = {
+    not_approved: email => `${email || 'That Google account'} isn't approved for Chat Control yet. Ask an admin to add it in Settings → Access.`,
+    cancelled: () => 'Google sign-in was cancelled.',
+    expired: () => 'That sign-in link expired. Try again.',
+    unverified: () => 'That Google account has no verified email address.',
+    google: () => "Couldn't reach Google to finish signing in. Try again.",
+    not_configured: () => "Google sign-in isn't set up on the server yet.",
+  };
+  const params = new URLSearchParams(location.search);
+  const loginErr = params.get('login_error');
+  if (loginErr) {
+    const err = document.getElementById('loginError');
+    err.textContent = (LOGIN_ERRORS[loginErr] || LOGIN_ERRORS.google)(params.get('email'));
+    err.style.display = 'block';
+    history.replaceState(null, '', location.pathname);
+  }
+
+  function showAccountChip() {
+    const chip = document.getElementById('accountChip');
+    if (!signedInUser) { chip.style.display = 'none'; return; }
+    document.getElementById('accountName').textContent = signedInUser.name;
+    chip.title = signedInUser.email + ' · ' + ROLE_LABEL[signedInUser.role];
+    const av = document.getElementById('accountAvatar');
+    const src = safeImgSrc(signedInUser.picture);
+    av.textContent = '';
+    if (src) {
+      const img = document.createElement('img');
+      img.src = src; img.alt = ''; img.referrerPolicy = 'no-referrer';
+      img.onerror = () => { av.textContent = (signedInUser.name || '?')[0].toUpperCase(); };
+      av.appendChild(img);
+    } else {
+      av.textContent = (signedInUser.name || '?')[0].toUpperCase();
+    }
+    chip.style.display = 'flex';
+  }
+
+  document.getElementById('signOutBtn').addEventListener('click', async () => {
+    try { await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch (e) {}
+    location.replace('/');
+  });
+
+  // If the server says we're signed in, skip the login screen and use the role the server gives us
+  if (location.protocol.startsWith('http')) {
+    fetch('/api/me', { credentials: 'same-origin' })
+      .then(r => r.ok ? r.json() : null)
+      .then(me => {
+        if (!me || !ROLE_LABEL[me.role]) return;
+        signedInUser = me;
+        userRole = me.role;
+        viewAsRole = null;
+        overlay.style.display = 'none';
+        document.getElementById('devRoleLabel').textContent = '— ' + me.role;
+        showAccountChip();
+        applyRoleUI();
+        loadAccessFromServer();
+      })
+      .catch(() => {});
+  }
 })();
 </script>
