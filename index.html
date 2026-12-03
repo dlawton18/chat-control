@@ -797,6 +797,27 @@ html, body {
 }
 .stream-pane iframe { width:100%;height:100%;border:0;display:block; }
 .stream-pane.resizing { transition:none; }
+/* Work area: stacked by default; side by side puts the stream on the left and the tabs on the right */
+.work { flex:1; display:flex; flex-direction:column; min-height:0; min-width:0; }
+.work-right { flex:1; display:flex; flex-direction:column; min-height:0; min-width:0; }
+.app.side-on .work { flex-direction:row; }
+.app.side-on .stream-pane {
+  height:auto !important; flex-shrink:0; border-bottom:none; transition:width 0.3s ease;
+  display:flex; flex-direction:column; justify-content:center;
+}
+.app.side-on .stream-pane iframe { height:auto; aspect-ratio:16/9; max-height:100%; }
+.app.side-on .stream-pane.resizing { transition:none; }
+.app.side-on .stream-resize { height:auto; width:10px; cursor:ew-resize; border-bottom:none; border-left:1px solid var(--border); border-right:1px solid var(--border); }
+.app.side-on .stream-resize::before { width:3px; height:36px; }
+.layout-btn {
+  display:inline-flex; align-items:center; gap:6px; flex-shrink:0; margin-left:8px;
+  padding:3px 9px; border-radius:7px; border:1px solid var(--border); background:var(--bg3);
+  color:var(--text-muted); font-size:11px; font-family:inherit; cursor:pointer; transition:border-color .15s, color .15s;
+}
+.layout-btn:hover { border-color:var(--accent); color:var(--accent); }
+.layout-btn.active { border-color:rgba(50,184,108,0.5); color:var(--accent); }
+.layout-icon { width:13px; height:9px; border:1.5px solid currentColor; border-radius:2px; position:relative; }
+.layout-icon::after { content:''; position:absolute; top:0; bottom:0; left:55%; border-left:1.5px solid currentColor; }
 .stream-pane.resizing iframe { pointer-events:none; } /* the video would swallow the drag otherwise */
 .stream-resize {
   display:none; flex-shrink:0; height:10px; cursor:ns-resize; touch-action:none;
@@ -1073,6 +1094,7 @@ input[type=number] { -moz-appearance: textfield; }
   <!-- Stream bar -->
   <div class="stream-bar">
     <div class="stream-title" onclick="toggleStream()" style="cursor:pointer;user-select:none" title="Toggle stream"><span style="color:var(--accent);margin-right:4px">▶</span><span id="streamTitleText">No stream connected</span></div>
+    <button type="button" class="layout-btn" id="streamLayoutBtn" style="display:none" title="Show chat beside the stream"><span class="layout-icon"></span><span id="streamLayoutLabel">Side by side</span></button>
     <div class="stream-controls">
       <div class="toggle-wrap">
         <label class="toggle"><input type="checkbox" id="slowToggle"><span class="slider-toggle"></span></label>
@@ -1098,12 +1120,15 @@ input[type=number] { -moz-appearance: textfield; }
     <button class="btn-sm danger" id="clearDisplayBtn">✕ Clear</button>
   </div>
 
+  <!-- Work area: the stream above the tabs (stacked) or beside them (side by side) -->
+  <div class="work" id="workArea">
   <!-- Stream pane (collapsed by default) -->
   <div class="stream-pane" id="streamPane" style="height:0">
     <!-- iframe injected by JS to avoid autoplay before open -->
   </div>
   <div class="stream-resize" id="streamResize" title="Drag to resize the stream · double-click to reset"></div>
 
+  <div class="work-right">
   <!-- Tabs -->
   <div class="tabs">
     <button class="tab active" data-tab="chat">Chat</button>
@@ -1424,6 +1449,8 @@ input[type=number] { -moz-appearance: textfield; }
     </div>
 
   </div><!-- .main -->
+  </div><!-- .work-right -->
+  </div><!-- .work -->
 </div><!-- .app -->
 
 <!-- ACTION POPUP -->
@@ -5114,35 +5141,70 @@ function savedStreamHeight() {
   return Math.min(streamMaxH(), Math.max(STREAM_MIN_H, h));
 }
 
+// Side by side: the stream on the left, chat and the other tabs on the right (a per-browser choice)
+const SIDE_MIN_W = 1000, SIDE_CHAT_MIN = 380, SIDE_STREAM_MIN = 320;
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const streamSidePref = () => lsGet('cc.streamSide') === '1';
+const streamSideActive = () => _streamOpen && streamSidePref() && window.innerWidth >= SIDE_MIN_W;
+const streamMaxW = () => Math.max(SIDE_STREAM_MIN, window.innerWidth - SIDE_CHAT_MIN);
+function savedStreamWidth() {
+  const w = parseInt(lsGet('cc.streamWidth'), 10) || Math.round(window.innerWidth * 0.58);
+  return Math.min(streamMaxW(), Math.max(SIDE_STREAM_MIN, w));
+}
+
+function applyStreamLayout() {
+  const app = document.querySelector('.app'), pane = document.getElementById('streamPane');
+  const handle = document.getElementById('streamResize'), btn = document.getElementById('streamLayoutBtn');
+  if (!app || !pane) return;
+  const side = streamSideActive();
+  app.classList.toggle('side-on', side);
+  if (side) { pane.style.height = ''; pane.style.width = savedStreamWidth() + 'px'; }
+  else { pane.style.width = ''; pane.style.height = _streamOpen ? savedStreamHeight() + 'px' : '0'; }
+  if (handle) handle.classList.toggle('open', _streamOpen);
+  if (btn) {
+    btn.style.display = _streamOpen && window.innerWidth >= SIDE_MIN_W ? '' : 'none';
+    btn.classList.toggle('active', streamSidePref());
+    btn.title = streamSidePref() ? 'Put the stream back above the chat' : 'Show chat beside the stream';
+    document.getElementById('streamLayoutLabel').textContent = streamSidePref() ? 'Stacked' : 'Side by side';
+  }
+}
+
 function toggleStream() {
   const pane = document.getElementById('streamPane');
   if (!pane || !can('stream.toggle')) return;
-  const handle = document.getElementById('streamResize');
-  if (_streamOpen) {
-    pane.style.height = '0';
-    _streamOpen = false;
-  } else {
-    _streamOpen = true;
-    pane.style.height = savedStreamHeight() + 'px';
-    refreshStreamPane();
-  }
-  if (handle) handle.classList.toggle('open', _streamOpen);
+  _streamOpen = !_streamOpen;
+  if (_streamOpen) refreshStreamPane();
+  applyStreamLayout();
 }
+
+document.getElementById('streamLayoutBtn')?.addEventListener('click', e => {
+  e.stopPropagation();
+  lsSet('cc.streamSide', streamSidePref() ? '0' : '1');
+  applyStreamLayout();
+});
+window.addEventListener('resize', () => { if (_streamOpen) applyStreamLayout(); });
 
 (function setupStreamResize() {
   const handle = document.getElementById('streamResize');
   const pane = document.getElementById('streamPane');
   if (!handle || !pane) return;
-  let startY = 0, startH = 0;
+  let startY = 0, startH = 0, startX = 0, startW = 0, sideDrag = false;
   const save = h => { try { localStorage.setItem('cc.streamHeight', String(h)); } catch (e) {} };
   handle.addEventListener('pointerdown', e => {
+    sideDrag = streamSideActive();
     startY = e.clientY; startH = pane.getBoundingClientRect().height;
+    startX = e.clientX; startW = pane.getBoundingClientRect().width;
     handle.setPointerCapture(e.pointerId);
     pane.classList.add('resizing'); handle.classList.add('dragging');
     e.preventDefault();
   });
   handle.addEventListener('pointermove', e => {
     if (!handle.hasPointerCapture(e.pointerId)) return;
+    if (sideDrag) {
+      pane.style.width = Math.min(streamMaxW(), Math.max(SIDE_STREAM_MIN, Math.round(startW + e.clientX - startX))) + 'px';
+      return;
+    }
     const h = Math.min(streamMaxH(), Math.max(STREAM_MIN_H, Math.round(startH + e.clientY - startY)));
     pane.style.height = h + 'px';
   });
@@ -5150,11 +5212,15 @@ function toggleStream() {
     if (!handle.hasPointerCapture(e.pointerId)) return;
     handle.releasePointerCapture(e.pointerId);
     pane.classList.remove('resizing'); handle.classList.remove('dragging');
-    save(Math.round(pane.getBoundingClientRect().height));
+    if (sideDrag) lsSet('cc.streamWidth', String(Math.round(pane.getBoundingClientRect().width)));
+    else save(Math.round(pane.getBoundingClientRect().height));
   };
   handle.addEventListener('pointerup', end);
   handle.addEventListener('pointercancel', end);
-  handle.addEventListener('dblclick', () => { pane.style.height = STREAM_DEFAULT_H + 'px'; save(STREAM_DEFAULT_H); });
+  handle.addEventListener('dblclick', () => {
+    if (streamSideActive()) { try { localStorage.removeItem('cc.streamWidth'); } catch (e) {} applyStreamLayout(); return; }
+    pane.style.height = STREAM_DEFAULT_H + 'px'; save(STREAM_DEFAULT_H);
+  });
 })();
 
 // ---- Apply the current role to the whole UI ----
