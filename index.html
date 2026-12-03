@@ -296,6 +296,10 @@ html, body {
 .chat-actions {
   display: flex; flex-direction: row; gap: 3px; flex-shrink: 0; align-items: center;
 }
+.msg-time {
+  font-size: 10px; color: var(--text-muted); opacity: 0.7; white-space: nowrap; margin-right: 4px;
+  font-variant-numeric: tabular-nums; cursor: default;
+}
 .chat-actions-divider {
   width: 1px; height: 30px; background: rgba(255,255,255,0.35); flex-shrink: 0; margin: 0 3px;
 }
@@ -1860,6 +1864,7 @@ function renderChat() {
     // Actions
     const actions = document.createElement('div');
     actions.className = 'chat-actions';
+    actions.appendChild(msgTimeEl(msg.ts)); // shows on hover, left of the delete button
 
     if (msg.status === 'normal') {
       // Bad actions: delete, timeout, ban
@@ -1910,6 +1915,17 @@ function renderChat() {
     item.appendChild(actions);
     list.appendChild(item);
   });
+}
+
+// Message time ("10:42 AM"), with the full date and seconds on hover
+function msgTimeEl(ts) {
+  const el = document.createElement('span');
+  el.className = 'msg-time';
+  if (!ts) return el;
+  const d = new Date(ts);
+  el.textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  el.title = d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'medium' });
+  return el;
 }
 
 // ---- Display (show a message on stream) ----
@@ -2247,6 +2263,7 @@ function openUserPanel(msg) {
       // Actions column
       const acts = document.createElement('div');
       acts.className = 'chat-actions';
+      acts.appendChild(msgTimeEl(m.ts)); // always visible here, left of the delete button
 
       if (m.status === 'normal') {
         const upSVG = {
