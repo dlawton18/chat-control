@@ -2730,6 +2730,7 @@ function showQueueDetail(idx) {
   // Build context: spam → scan allMessages within detection window; blacklist → before/after + @mentioned users
   let ctxItems;
   const own = (item.before || []).filter(b => b && typeof b === 'object' && b.own);
+  let spamNote = '';
   if (isSpam && own.length) {
     // The user's own messages that triggered the flag, saved by the server
     ctxItems = [
@@ -2744,17 +2745,16 @@ function showQueueDetail(idx) {
     const spamMsgs = allMessages
       .filter(m => m.name === item.name && m.ts && m.ts >= winStart && m.ts <= winEnd && m.status !== 'deleted')
       .sort((a, b) => a.ts - b.ts);
+    // Only ever show the flagged person's own messages for spam; if they're no longer saved, say so
     ctxItems = spamMsgs.length
       ? spamMsgs.map(m => ({ name: m.name, avatarUrl: m.avatarUrl, text: m.text, isFlagged: m.text === item.flaggedMsg, ts: m.ts }))
-      : [
-          ...(item.before || []).map((t, i) => { const e = getCtxEntry(t); return { name: e.name, avatarUrl: e.avatarUrl, text: e.text, isFlagged: false, ts: t && t.ts ? t.ts : item.ts ? item.ts - ((item.before.length - i) * 10000) : null }; }),
-          { name: item.name, avatarUrl: item.avatarUrl || null, text: item.flaggedMsg, isFlagged: true, ts: item.ts || null },
-        ];
+      : [{ name: item.name, avatarUrl: item.avatarUrl || null, text: item.flaggedMsg, isFlagged: true, ts: item.ts || null }];
+    if (!spamMsgs.length) spamNote = 'Their other messages from that moment are no longer saved, so only the flagged one is shown.';
   } else {
     const baseItems = [
-      ...(item.before || []).map((t, i) => { const e = getCtxEntry(t); return { name: e.name, avatarUrl: e.avatarUrl, text: e.text, isFlagged: false, ts: t && t.ts ? t.ts : item.ts ? item.ts - ((item.before.length - i) * 15000) : null }; }),
+      ...(item.before || []).map((t, i) => { const e = getCtxEntry(t); return { name: e.name, avatarUrl: e.avatarUrl, text: e.text, isFlagged: false, ts: t && t.ts ? t.ts : null }; }),
       { name: item.name, avatarUrl: item.avatarUrl || null, text: item.flaggedMsg, isFlagged: true, ts: item.ts || null },
-      ...(item.after || []).map((t, i) => { const e = getCtxEntry(t); return { name: e.name, avatarUrl: e.avatarUrl, text: e.text, isFlagged: false, ts: item.ts ? item.ts + ((i + 1) * 15000) : null }; }),
+      ...(item.after || []).map((t, i) => { const e = getCtxEntry(t); return { name: e.name, avatarUrl: e.avatarUrl, text: e.text, isFlagged: false, ts: t && t.ts ? t.ts : null }; }),
     ];
     // Pull in messages from any @mentioned users, merged chronologically
     const existingTexts = new Set(baseItems.map(b => b.text));
@@ -2772,7 +2772,8 @@ function showQueueDetail(idx) {
           }
         });
     }
-    ctxItems = [...baseItems, ...mentionItems].sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    ctxItems = [...baseItems, ...mentionItems];
+    if (ctxItems.every(c => c.ts)) ctxItems.sort((a, b) => a.ts - b.ts); // older items saved no times: keep their order
   }
 
   const ctxFeedHTML = ctxItems.length
@@ -2804,6 +2805,7 @@ function showQueueDetail(idx) {
         <div>
           <div class="appeal-detail-section-label">Context</div>
           <div style="display:flex;flex-direction:column;gap:3px">${ctxFeedHTML}</div>
+          ${spamNote ? `<div style="font-size:11px;color:var(--text-muted);margin-top:6px;font-style:italic">${spamNote}</div>` : ''}
         </div>
       </div>
       <div id="appealDetailFooter">

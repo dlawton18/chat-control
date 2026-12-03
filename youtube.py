@@ -40,6 +40,8 @@ STREAM_MAX_QUOTA = 0.60    # streaming reconnects about every 10 seconds, so it 
 QUOTA_OUT_RECHECK = 1800   # after YouTube says the quota is used up, wait this long before trying again
 FIND_LIVE_EVERY = 120      # seconds between automatic checks for a live stream
 KEEP_MESSAGES = 3000       # chat messages kept in the database
+AUTOMOD_MAX_AGE_MS = 10 * 60 * 1000  # AutoMod ignores messages older than this (e.g. history on the first read)
+SPAM_MAX_AGE_MS = 2 * 60 * 1000      # and only times people out for spam from the last 2 minutes
 
 # Streaming chat (liveChatMessages.streamList): YouTube pushes messages over one open connection.
 # Off by default and switched on in Settings → YouTube; the regular reads take over whenever it isn't working.
@@ -966,6 +968,9 @@ class YouTube:
     def automod(self, m, settings):
         if m["is_mod"] or m["is_owner"] or m["channel_id"] == self.db.yt_get("channel_id"):
             return
+        age = now_ms() - m["published_at"]
+        if age > AUTOMOD_MAX_AGE_MS:
+            return  # old chat (history on first read, or a message re-sent by YouTube): too late to act on
         text_l = m["text"].lower()
         words = (settings.get("wordLists") or DEFAULT_WORD_LISTS).get("black")
         hit = find_term(m["text"], words)
@@ -991,12 +996,15 @@ class YouTube:
             return
         r1c, r1w = int(spam.get("r1Count") or 3), int(spam.get("r1Window") or 60)
         r2c, r2w = int(spam.get("r2Count") or 3), int(spam.get("r2Window") or 10)
+        if age > SPAM_MAX_AGE_MS:
+            return  # only time someone out for spam that is happening now
         now = m["published_at"]
-        hist = [(t, x) for t, x in self._recent.get(m["channel_id"], []) if now - t < max(r1w, r2w) * 1000]
+        # abs(): messages can arrive out of order (a check read can find one streaming missed)
+        hist = [(t, x) for t, x in self._recent.get(m["channel_id"], []) if abs(now - t) < max(r1w, r2w) * 1000]
         hist.append((now, text_l))
         self._recent[m["channel_id"]] = hist
-        same = sum(1 for t, x in hist if x == text_l and now - t < r1w * 1000)
-        burst = sum(1 for t, x in hist if now - t < r2w * 1000)
+        same = sum(1 for t, x in hist if x == text_l and abs(now - t) < r1w * 1000)
+        burst = sum(1 for t, x in hist if abs(now - t) < r2w * 1000)
         if same >= r1c or burst >= r2c:
             self._recent[m["channel_id"]] = []
             reason = (f"same message {same} times in {r1w}s" if same >= r1c else f"{burst} messages in {r2w}s")
