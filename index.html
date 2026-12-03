@@ -927,6 +927,15 @@ html, body {
 .account-signout { background: var(--bg3); border: none; color: var(--text-muted); border-radius: 14px; padding: 3px 9px; font-size: 11px; cursor: pointer; font-family: inherit; }
 .account-signout:hover { color: var(--text); }
 @media (max-width: 640px) { .account-name { display: none; } }
+.yt-box { display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: var(--text-dim); }
+.yt-line strong { color: var(--text); }
+.yt-dim { color: var(--text-muted); }
+.yt-hint { font-size: 11px; color: var(--text-muted); line-height: 1.5; }
+.yt-warn { font-size: 11px; color: var(--yellow); background: var(--yellow-dim); border-radius: 6px; padding: 6px 9px; line-height: 1.5; }
+.yt-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.yt-btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; }
+.yt-auto { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-muted); cursor: pointer; }
+.yt-quota { font-size: 11px; }
 .settings-text-input { flex: 1; min-width: 0; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg3); color: var(--text); font-size: 13px; font-family: inherit; outline: none; box-sizing: border-box; }
 .settings-text-input:focus { border-color: var(--accent-border); }
 .access-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--border-subtle); font-size: 12px; }
@@ -1269,15 +1278,8 @@ input[type=number] { -moz-appearance: textfield; }
       </div>
       <div style="overflow-y:auto;flex:1">
         <div class="settings-section" id="settingsStreamSection">
-          <div class="settings-title">Stream Connection</div>
-          <div style="display:flex;flex-direction:column;gap:8px">
-            <div style="font-size:12px;color:var(--text-muted)">Override which stream this panel monitors:</div>
-            <div style="display:flex;gap:6px">
-              <input id="streamUrlInput" type="text" placeholder="Paste stream or channel URL…" style="flex:1;padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg3);color:var(--text);font-size:13px;font-family:inherit;outline:none">
-              <button class="btn-sm primary" onclick="applyStreamUrl()">Connect</button>
-            </div>
-            <div id="streamConnectedLabel" style="font-size:12px;color:var(--accent);display:none">✓ Connected to custom stream</div>
-          </div>
+          <div class="settings-title">YouTube</div>
+          <div id="ytSettingsBox" class="yt-box"></div>
         </div>
         <div class="settings-section" id="settingsWordsSection">
           <div class="settings-title">Word Filters</div>
@@ -1482,55 +1484,7 @@ const blacklist = ['bitches'];
 // Channel mods — keyed by channelId (populated after allMessages is built)
 const modChannels = new Map(); // channelId → displayName
 
-// ---- YouTube server (local Python server for write operations) ----
-const SERVER_URL = 'http://localhost:47821'; // must be running youtube_server.py
-
-async function ytBan(channelId) {
-  try {
-    const r = await fetch(`${SERVER_URL}/ban`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ channelId, type: 'permanent' }),
-    });
-    if (!r.ok) throw new Error(await r.text());
-    const d = await r.json();
-    console.log('[yt] banned', channelId, 'banId:', d.banId);
-    return d.banId || null;
-  } catch (e) {
-    console.warn('[yt] ban failed (server may not be running):', e.message);
-    return null;
-  }
-}
-
-async function ytUnban(banId) {
-  if (!banId) return;
-  try {
-    const r = await fetch(`${SERVER_URL}/unban`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ banId }),
-    });
-    if (!r.ok) throw new Error(await r.text());
-    console.log('[yt] unbanned banId:', banId);
-  } catch (e) {
-    console.warn('[yt] unban failed (server may not be running):', e.message);
-  }
-}
-
-async function ytDeleteMessage(messageId) {
-  if (!messageId) return;
-  try {
-    const r = await fetch(`${SERVER_URL}/delete-message`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messageId }),
-    });
-    if (!r.ok) throw new Error(await r.text());
-    console.log('[yt] deleted message:', messageId);
-  } catch (e) {
-    console.warn('[yt] delete failed (server may not be running):', e.message);
-  }
-}
+// YouTube actions (delete, timeout, ban, unban, mods, sending) run on the server: see save() and /api/*
 
 // ---- Access control ----
 let userRole = null;   // null=locked | 'mod' | 'host' | 'producer' | 'admin'
@@ -1599,6 +1553,7 @@ const PERMISSION_ROWS = [
   ['Send Message as TradeifyTV', 'send.channel', 'AP'],
   ['Settings'],
   ['View Settings', 'settings.view', 'AP'],
+  ['Connect YouTube Channel', 'youtube.connect', 'A'],
   ['Update Connected Stream', 'settings.stream', 'AP'],
   ['View/Edit Grey and Blacklist', 'settings.words', 'AP'],
   ['Edit New Account Warning Threshold', 'settings.newAcct', 'AP'],
@@ -1817,7 +1772,7 @@ function renderChat() {
     const nameRow = document.createElement('div');
     nameRow.className = 'chat-name-row';
 
-    const isMod = modChannels.has(msg.channelId);
+    const isMod = modChannels.has(msg.channelId) || !!msg.isMod;
     if (msg.isChannel) item.classList.add('is-channel-msg');
     const nameEl = document.createElement('span');
     nameEl.className = 'chat-name' + (isMod ? ' is-mod' : '') + (msg.isChannel ? ' is-channel' : '');
@@ -1834,7 +1789,7 @@ function renderChat() {
     }
 
     // New account badge
-    if (msg.acctAge < getNewAcctThreshold()) {
+    if (msg.acctAge != null && msg.acctAge < getNewAcctThreshold()) {
       const badge = document.createElement('span');
       badge.className = 'badge-new';
       badge.textContent = `⚠ ${msg.acctAge}d`;
@@ -2619,25 +2574,19 @@ document.getElementById('popupConfirmBtn').addEventListener('click', () => {
     currentModMsg.timeoutEnd = Date.now() + selectedDur * 1000;
     const entry = { name: currentModMsg.name, channelId: currentModMsg.channelId || '', action: 'Timeout ' + dLabel, reason, notes, by: producer, time: nowTimeStr(), date: nowTimeStr().split(' ').slice(0,2).join(' '), msg: currentModMsg.text, isStrike: addStrike, strikeIssuedAt: addStrike ? Date.now() : null, vodUrl: null, vodTime: null, loggedAt: Date.now(), blacklistWord: currentQueueBlacklist };
     modLog.unshift(entry);
-    save('POST', '/api/actions', { type: 'timeout', channelId: entry.channelId, name: entry.name, reason, notes, msg: entry.msg, isStrike: addStrike, duration: dLabel, blacklistWord: currentQueueBlacklist });
+    save('POST', '/api/actions', { type: 'timeout', channelId: entry.channelId, name: entry.name, reason, notes, msg: entry.msg, isStrike: addStrike, duration: dLabel, durationSeconds: selectedDur, blacklistWord: currentQueueBlacklist, queueId: currentQueueCard?.queueId });
     currentQueueBlacklist = null;
   } else if (popupAction === 'ban') {
-    save('POST', '/api/actions', { type: 'ban', channelId: currentModMsg.channelId || '', name: currentModMsg.name, reason, notes, msg: currentModMsg.text, blacklistWord: currentQueueBlacklist });
+    save('POST', '/api/actions', { type: 'ban', channelId: currentModMsg.channelId || '', name: currentModMsg.name, reason, notes, msg: currentModMsg.text, blacklistWord: currentQueueBlacklist, queueId: currentQueueCard?.queueId })
+      .then(r => { if (r && r.pending) showToast('Ban saved. No stream is live, so it will be applied on YouTube when the next one starts.', 'info'); });
     currentModMsg.status = 'banned';
     modLog.unshift({ name: currentModMsg.name, channelId: currentModMsg.channelId || '', action: 'Banned', reason, notes, by: producer, time: nowTimeStr(), date: nowTimeStr().split(' ').slice(0,2).join(' '), msg: currentModMsg.text, isStrike: false, vodUrl: null, vodTime: null, loggedAt: Date.now(), blacklistWord: currentQueueBlacklist });
     currentQueueBlacklist = null;
-    // YouTube API: ban user (stores banId back on the message object for unban later)
-    if (currentModMsg.channelId) {
-      const msgRef = currentModMsg;
-      ytBan(msgRef.channelId).then(banId => { if (banId) msgRef.ytBanId = banId; });
-    }
   } else if (popupAction === 'delete') {
     currentModMsg.status = 'deleted';
     const entry = { name: currentModMsg.name, channelId: currentModMsg.channelId || '', action: 'Delete', reason, notes, by: producer, time: nowTimeStr(), date: nowTimeStr().split(' ').slice(0,2).join(' '), msg: currentModMsg.text, isStrike: addStrike, strikeIssuedAt: addStrike ? Date.now() : null, vodUrl: null, vodTime: null, loggedAt: Date.now() };
     modLog.unshift(entry);
-    save('POST', '/api/actions', { type: 'delete', channelId: entry.channelId, name: entry.name, reason, notes, msg: entry.msg, isStrike: addStrike });
-    // YouTube API: delete message
-    if (currentModMsg.liveChatMessageId) ytDeleteMessage(currentModMsg.liveChatMessageId);
+    save('POST', '/api/actions', { type: 'delete', channelId: entry.channelId, name: entry.name, reason, notes, msg: entry.msg, isStrike: addStrike, messageId: currentModMsg.id });
   } else if (popupAction === 'hof') {
     hofItems.unshift({ name: currentModMsg.name, channelId: currentModMsg.channelId || null, avatarUrl: currentModMsg.avatarUrl, text: currentModMsg.text, date: nowTimeStr().split(' ').slice(0,2).join(' '), vodUrl: null, vodTime: null });
     const _vod = currentVodRef();
@@ -2677,8 +2626,9 @@ function openUserPanelByName(name, avatarUrl) {
 // ---- Review Queue ----
 
 // Remove item from queue array and refresh list + badge
-function dismissQueueItem(idx) {
-  reviewQueue.splice(idx, 1);
+function dismissQueueItem(idx, localOnly) {
+  const removed = reviewQueue.splice(idx, 1)[0];
+  if (!localOnly && removed && removed.id) save('POST', '/api/queue/' + removed.id + '/dismiss');
   renderQueue();
   const badge = document.querySelector('.tab[data-tab="queue"] .badge');
   if (badge) {
@@ -2868,14 +2818,14 @@ function showQueueDetail(idx) {
   }
 
   function doTimeout() {
-    currentQueueCard = { dismiss: () => dismissQueueItem(idx) };
+    currentQueueCard = { dismiss: () => dismissQueueItem(idx, true), queueId: item.id };
     currentQueueBlacklist = item.flagWord || null;
     overlay.remove();
     openActionPopup(queueMsgRef, 'timeout');
   }
 
   function doBan() {
-    currentQueueCard = { dismiss: () => dismissQueueItem(idx) };
+    currentQueueCard = { dismiss: () => dismissQueueItem(idx, true), queueId: item.id };
     currentQueueBlacklist = item.flagWord || null;
     overlay.remove();
     openActionPopup(queueMsgRef, 'ban');
@@ -3164,7 +3114,9 @@ const GUIDE_ITEMS = [
   { perm: 'send.own', title: '💬 Chat Bar', body: 'Type in the box under the chat to post a message. The label shows which account you are posting as.' },
   { perm: 'send.switch', title: '🔀 Sending As', body: 'Use the switch in the chat bar to post as the TradeifyTV channel (green) or your own account (blue).' },
   { perm: 'stream.toggle', title: '▶ Stream Player', body: 'Click the stream title to open or close the player. It shows the stream the console is connected to.' },
-  { perm: 'settings.view', title: '⚙ Settings', body: 'Connect the stream, manage the blacklist and greylist, set the new account threshold, and tune the auto-timeout rules.' },
+  { perm: 'settings.view', title: '⚙ Settings', body: 'Manage the live stream connection, the blacklist and greylist, the new account threshold, and the auto-timeout rules.' },
+  { perm: 'settings.stream', title: '📺 Live Stream', body: 'Chat Control finds the channel\'s live stream on its own every 2 minutes. To connect right away, click Find Live in the stream bar, or paste the stream link under Settings → YouTube. Chat updates every 10 seconds to stay within YouTube\'s daily limit, shown under Settings → YouTube.' },
+  { perm: 'youtube.connect', title: '🔗 YouTube Channel', body: 'Settings → YouTube → Connect YouTube channel. Sign in with the Google account that runs TradeifyTV. While the Google app is in Testing the connection lasts 7 days, then shows Reconnect.' },
   { perm: 'roles.view', title: '👥 YouTube Roles', body: 'Settings → YouTube Roles lists the channel\'s mods and banned users.' },
   { perm: 'mods.manage', title: '👥 Managing Mods', body: 'In Mods, paste a YouTube channel link to add a mod. Click a MOD tag and confirm twice to remove one.' },
   { perm: 'bans.manage', title: '🚫 Managing Bans', body: 'In Banned Users, paste a YouTube channel link to ban that channel. Click a Banned tag and confirm twice to lift a ban.' },
@@ -3524,8 +3476,12 @@ window.applyStreamUrl = function() {
     label.textContent = 'That looks like a channel link, not a video. Paste the live stream link (youtube.com/watch?v=… or youtube.com/live/…). Finding the live stream from a channel needs the YouTube API.';
   }
 };
-const streamUrlEl = document.getElementById('streamUrlInput');
-if (streamUrlEl) streamUrlEl.addEventListener('keydown', e => { if (e.key === 'Enter') applyStreamUrl(); });
+document.getElementById('findLiveBtn').addEventListener('click', () => {
+  if (!signedInUser) return showToast('Sign in with Google to find the live stream.', 'info');
+  accessApi('POST', '/api/yt/stream', { find: true })
+    .then(r => { applyYtStatus(r); syncChat(); showToast('Connected to the live stream.', 'info'); })
+    .catch(e => showToast(e.message));
+});
 
 window.addMod = function() {
   if (!can('mods.manage')) return;
@@ -3536,7 +3492,8 @@ window.addMod = function() {
   if (modChannels.has(parsed.channelId)) { showInlineError('modsAddError', parsed.name + ' is already a mod.'); return; }
   showInlineError('modsAddError', '');
   modChannels.set(parsed.channelId, parsed.name);
-  save('POST', '/api/mods', { channelId: parsed.channelId, name: parsed.name, via: 'From the YouTube Roles panel' });
+  save('POST', '/api/mods', { channelId: parsed.channelId, name: parsed.name, via: 'From the YouTube Roles panel' })
+    .then(r => { if (r && r.pending) showToast('Mod saved. They will be made a moderator on YouTube when the next stream starts.', 'info'); });
   logAdminAction('Added as Mod', parsed.name, parsed.channelId, 'From the YouTube Roles panel');
   input.value = '';
   renderModsPanel();
@@ -3561,9 +3518,6 @@ function isChannelBanned(channelId) {
 function unbanChannel(channelId, name) {
   const bannedMsgs = allMessages.filter(m => m.channelId === channelId && m.status === 'banned');
   bannedMsgs.forEach(m => m.status = 'normal');
-  const manual = manualBans.get(channelId);
-  const banId = bannedMsgs.find(m => m.ytBanId)?.ytBanId || (manual && manual.ytBanId);
-  if (banId) ytUnban(banId);
   manualBans.delete(channelId);
   save('POST', '/api/unban', { channelId, name: name || channelId });
   modLog.unshift({ name: name || channelId, channelId: channelId || '', action: 'Unbanned', reason: 'Unbanned by moderator', notes: '', by: actorName(), time: nowTimeStr(), date: nowTimeStr().split(' ').slice(0,2).join(' '), msg: '', isStrike: false, vodUrl: null, vodTime: null, loggedAt: Date.now() });
@@ -3583,11 +3537,11 @@ window.addBanFromPanel = function() {
   showInlineError('bansAddError', '');
   const entry = { name: parsed.name, by: actorName(), time: nowTimeStr(), ytBanId: null };
   manualBans.set(parsed.channelId, entry);
-  save('POST', '/api/bans', { channelId: parsed.channelId, name: parsed.name });
+  save('POST', '/api/bans', { channelId: parsed.channelId, name: parsed.name })
+    .then(r => { if (r && r.pending) showToast('Ban saved. It will be applied on YouTube when the next stream starts.', 'info'); });
   allMessages.filter(m => m.channelId === parsed.channelId).forEach(m => { m.status = 'banned'; });
   modLog.unshift({ name: parsed.name, channelId: parsed.channelId, action: 'Banned', reason: 'Added from the Banned Users panel', notes: '', by: actorName(), time: nowTimeStr(), date: nowTimeStr().split(' ').slice(0,2).join(' '), msg: '', isStrike: false, vodUrl: null, vodTime: null, loggedAt: Date.now() });
   // YouTube API: only real channel IDs can be banned; handles need a lookup first
-  if (!parsed.needsLookup) ytBan(parsed.channelId).then(banId => { if (banId) entry.ytBanId = banId; });
   input.value = '';
   renderBannedPanel();
   renderChat();
@@ -3684,7 +3638,7 @@ async function loadAccessFromServer() {
 let serverVersion = 0;
 let syncing = false;
 
-function showToast(text) {
+function showToast(text, kind) {
   let t = document.getElementById('ccToast');
   if (!t) {
     t = document.createElement('div');
@@ -3693,6 +3647,10 @@ function showToast(text) {
     document.body.appendChild(t);
   }
   t.textContent = text;
+  const info = kind === 'info';
+  t.style.background = info ? '#10291b' : '#3a1414';
+  t.style.borderColor = info ? 'var(--accent-border)' : 'rgba(252,129,129,0.4)';
+  t.style.color = info ? 'var(--text)' : '#ffd6d6';
   t.style.display = 'block';
   clearTimeout(t._hide);
   t._hide = setTimeout(() => { t.style.display = 'none'; }, 5000);
@@ -3703,7 +3661,7 @@ function save(method, path, body) {
   if (!signedInUser) return Promise.resolve(null);
   return accessApi(method, path, body)
     .then(r => { syncState(true); return r; })
-    .catch(e => { showToast("Couldn't save: " + e.message); syncState(true); return null; });
+    .catch(e => { showToast("Couldn't save: " + e.message); chatSeq = 0; syncState(true); syncChat(); return null; });
 }
 
 function timeStrFrom(ms) {
@@ -3735,6 +3693,130 @@ async function syncState(force) {
 }
 setInterval(() => { if (!document.hidden) syncState(false); }, 5000);
 
+// ---- Live chat feed ----
+// The server reads YouTube chat; the dashboard asks it for anything new (or changed) every 2 seconds.
+let chatSeq = 0;
+let chatLiveId = null;
+let ytStatus = null;
+let chatSyncing = false;
+const MAX_CHAT = 1000;
+
+async function syncChat() {
+  if (!signedInUser || chatSyncing || !can('chat.view')) return;
+  chatSyncing = true;
+  try {
+    const r = await accessApi('GET', '/api/chat?after=' + chatSeq);
+    applyYtStatus(r.status);
+    if (r.liveChatId !== chatLiveId) {          // new stream (or none): start a fresh chat list
+      chatLiveId = r.liveChatId;
+      allMessages.length = 0;
+      if (chatSeq !== 0) { chatSeq = 0; chatSyncing = false; return syncChat(); }
+    }
+    if (r.messages.length) {
+      const byId = new Map(allMessages.map(m => [m.id, m]));
+      r.messages.forEach(m => {
+        const existing = byId.get(m.id);
+        const fields = { id: m.id, name: m.name, channelId: m.channelId, avatarUrl: m.avatarUrl, text: m.text, ts: m.ts,
+          status: m.status, timeoutEnd: m.timeoutEnd, acctAge: m.acctAge, isMod: m.isMod, isOwner: m.isOwner, isMember: m.isMember };
+        if (existing) Object.assign(existing, fields);
+        else allMessages.push(fields);
+      });
+      allMessages.sort((a, b) => a.ts - b.ts);
+      if (allMessages.length > MAX_CHAT) allMessages.splice(0, allMessages.length - MAX_CHAT);
+      const cl = document.getElementById('chatList');
+      const atTop = cl.scrollTop < 40; // newest messages are at the top
+      renderChat();
+      if (atTop) cl.scrollTop = 0;
+      if (currentUserPanelMsg && document.getElementById('userPanel').classList.contains('open')) {
+        const fresh = allMessages.find(x => x.id === currentUserPanelMsg.id);
+        if (fresh) currentUserPanelMsg = fresh;
+      }
+    }
+    chatSeq = r.seq;
+  } catch (e) {
+    if (/Not signed in/.test(e.message)) location.replace('/');
+  } finally {
+    chatSyncing = false;
+  }
+}
+setInterval(() => { if (!document.hidden) syncChat(); }, 2000);
+
+// Header pill, stream player and the YouTube section of Settings follow the server's connection state
+function applyYtStatus(st) {
+  if (!st) return;
+  const before = JSON.stringify(ytStatus);
+  ytStatus = st;
+  const vid = st.stream ? st.stream.videoId : null;
+  if (vid !== streamVideoId) {
+    streamVideoId = vid;
+    streamSource = st.stream ? st.stream.source : null;
+    streamConnectedAt = st.stream ? (st.stream.startedAt || Date.now()) : null;
+    refreshStreamPane();
+  }
+  updateStreamStatus();
+  if (JSON.stringify(st) !== before) renderYtSettings();
+}
+
+function renderYtSettings() {
+  const box = document.getElementById('ytSettingsBox');
+  if (!box) return;
+  const st = ytStatus || { connected: false };
+  const canConnect = can('youtube.connect');
+  const canStream = can('settings.stream');
+  const fmt = n => Number(n || 0).toLocaleString();
+  let html = '';
+  if (!st.connected) {
+    html += `<div class="yt-line">Channel: <strong>Not connected</strong></div>`;
+    html += canConnect
+      ? `<a class="btn-sm primary yt-btn" href="/auth/youtube">Connect YouTube channel</a><div class="yt-hint">Sign in with the Google account that runs the TradeifyTV channel.</div>`
+      : `<div class="yt-hint">An admin needs to connect the YouTube channel.</div>`;
+  } else {
+    html += `<div class="yt-line">Channel: <strong>${escHtml(st.channelTitle || 'Connected')}</strong>${st.connectedBy ? ` <span class="yt-dim">· connected by ${escHtml(st.connectedBy)}</span>` : ''}</div>`;
+    if (st.needsReconnect) {
+      html += `<div class="yt-warn">The YouTube connection expired.${canConnect ? '' : ' Ask an admin to reconnect it.'}</div>`;
+      if (canConnect) html += `<a class="btn-sm primary yt-btn" href="/auth/youtube">Reconnect</a>`;
+    }
+    html += st.stream
+      ? `<div class="yt-line">Live: <strong>${escHtml(st.stream.title || st.stream.videoId)}</strong> <span class="yt-dim">(${st.stream.source === 'auto' ? 'found automatically' : 'from link'})</span></div>`
+      : `<div class="yt-line">Live: <span class="yt-dim">no stream connected</span></div>`;
+    if (canStream) {
+      html += `<div class="yt-row">
+          <input id="streamUrlInput" type="text" placeholder="Paste live stream link…" class="settings-text-input">
+          <button class="btn-sm primary" id="ytLinkBtn">Connect</button>
+        </div>
+        <div class="yt-row">
+          <button class="btn-sm secondary" id="ytFindBtn">Find live stream now</button>
+          ${st.stream ? '<button class="btn-sm secondary" id="ytStopBtn">Disconnect stream</button>' : ''}
+        </div>
+        <label class="yt-auto"><input type="checkbox" id="ytAutoFind" ${st.autoFind ? 'checked' : ''}> Find the live stream automatically (checks every 2 minutes)</label>`;
+    }
+    html += `<div class="yt-dim yt-quota">YouTube API used today: ${fmt(st.quotaUsed)} of ${fmt(st.quotaLimit)} units</div>`;
+    if (st.lastError) html += `<div class="yt-warn">${escHtml(st.lastError)}</div>`;
+    if (canConnect) html += `<div class="yt-row"><a class="btn-sm secondary yt-btn" href="/auth/youtube">Reconnect channel</a><button class="btn-sm danger" id="ytDisconnectBtn">Disconnect channel</button></div>`;
+  }
+  if (!signedInUser) {
+    html = `<div class="yt-hint">Sign in with Google to connect YouTube. Local preview only:</div>
+      <div class="yt-row"><input id="streamUrlInput" type="text" placeholder="Paste stream link…" class="settings-text-input"><button class="btn-sm primary" onclick="applyStreamUrl()">Connect</button></div>
+      <div id="streamConnectedLabel" style="font-size:12px;color:var(--accent);display:none"></div>`;
+  }
+  const typing = box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && document.activeElement.type === 'text';
+  if (typing) return; // don't wipe a link someone is pasting
+  box.innerHTML = html;
+  const post = body => accessApi('POST', '/api/yt/stream', body).then(r => { applyYtStatus(r); syncChat(); }).catch(e => showToast(e.message));
+  if (!signedInUser) return;
+  document.getElementById('ytLinkBtn')?.addEventListener('click', () => {
+    const url = document.getElementById('streamUrlInput').value.trim();
+    if (url) post({ url });
+  });
+  document.getElementById('streamUrlInput')?.addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('ytLinkBtn').click(); });
+  document.getElementById('ytFindBtn')?.addEventListener('click', () => post({ find: true }));
+  document.getElementById('ytStopBtn')?.addEventListener('click', () => showConfirm('Disconnect the stream?', 'Chat Control stops reading this chat until a stream is connected again.', 'Disconnect', 'danger', () => post({ stop: true })));
+  document.getElementById('ytAutoFind')?.addEventListener('change', e => post({ autoFind: e.target.checked }));
+  document.getElementById('ytDisconnectBtn')?.addEventListener('click', () => showConfirm('Disconnect the YouTube channel?', 'Chat Control will stop reading chat and can\'t take YouTube actions until an admin connects the channel again.', 'Disconnect', 'danger',
+    () => accessApi('POST', '/api/yt/disconnect').then(applyYtStatus).catch(e => showToast(e.message))));
+}
+renderYtSettings();
+
 function applyServerState(st) {
   // Mod log (user-facing history) and admin log
   replaceAll(modLog, st.modLog.map(e => ({
@@ -3749,10 +3831,6 @@ function applyServerState(st) {
   // Bans: the server's list decides who is banned
   manualBans.clear();
   st.bans.forEach(b => manualBans.set(b.channelId, { name: b.name, by: b.by, time: timeStrFrom(b.at), ytBanId: b.ytBanId }));
-  allMessages.forEach(m => {
-    if (manualBans.has(m.channelId)) m.status = 'banned';
-    else if (m.status === 'banned') m.status = 'normal';
-  });
 
   modChannels.clear();
   st.mods.forEach(m => modChannels.set(m.channelId, m.name));
@@ -3778,6 +3856,13 @@ function applyServerState(st) {
     replaceAll(savedTemplates, st.templates.map(t => ({
       id: t.id, name: t.name, options: t.options, runs: t.runs, lastRun: t.lastRunAt ? shortDateFrom(t.lastRunAt) : null, periodStats: t.periodStats,
     })).concat(unsaved));
+  }
+  if (st.queue) {
+    replaceAll(reviewQueue, st.queue.map(q => ({
+      id: q.id, name: q.name, channelId: q.channelId, avatarUrl: q.avatarUrl, flagType: q.type, flagWord: q.word,
+      flaggedMsg: q.msg, messageId: q.messageId, before: q.before, after: q.after, ts: q.at,
+    })));
+    if (!document.getElementById('queueDetailOverlay')) renderQueue();
   }
   if (st.pollHistory) {
     replaceAll(recentPollsData, st.pollHistory.map(p => {
@@ -4066,7 +4151,15 @@ document.getElementById('sendAsToggle').addEventListener('change', renderSendAs)
     const text = input.value.trim();
     if (!text || !can('send.own')) return;
     const acct = currentSendAccount();
-    // YouTube API: liveChatMessages.insert, posted with the chosen account's sign-in
+    if (signedInUser) {
+      // Posted to YouTube by the server; it shows up in chat on the next refresh
+      btn.disabled = true;
+      accessApi('POST', '/api/chat/send', { text, asChannel: !!acct.isChannel })
+        .then(() => { input.value = ''; setTimeout(syncChat, 1500); })
+        .catch(e => showToast("Couldn't send: " + e.message))
+        .finally(() => { btn.disabled = false; });
+      return;
+    }
     allMessages.push({
       id: makeId(), name: acct.name,
       avatarUrl: avatarUrl(acct.name),
@@ -4801,13 +4894,8 @@ function showAppealDetail(id) {
             channelId: '', msg: '', isStrike: false, loggedAt: Date.now(),
             vodUrl: null, vodTime: null, notes: unbanNote,
           });
-          // YouTube API: unban via stored banId on the user's messages
-          const bannedMsgs = allMessages.filter(m => m.name === a.name && m.status === 'banned');
-          bannedMsgs.forEach(m => m.status = 'normal');
-          const banId = bannedMsgs.find(m => m.ytBanId)?.ytBanId;
-          if (banId) ytUnban(banId);
-          else if (a.channel) ytUnban(a.channel); // fallback: try with channel ID (won't work but logs intent)
-          footer.innerHTML = '<span style="font-size:12px;color:var(--accent)">✓ Approved — unban triggered via YouTube API.</span>';
+          if (a.channelId) unbanChannel(a.channelId, a.name);
+          footer.innerHTML = '<span style="font-size:12px;color:var(--accent)">✓ Approved — unban sent to YouTube.</span>';
           setTimeout(() => { overlay.remove(); renderAppeals(); }, 1200);
         } else {
           a.status = 'denied';
@@ -4862,7 +4950,8 @@ function updateStreamStatus() {
     pill.textContent = streamVideoId ? `Connected · ${n} msg${n === 1 ? '' : 's'}` : 'Not connected';
     pill.classList.toggle('off', !streamVideoId);
   }
-  if (title) title.textContent = streamVideoId ? 'TradeifyTV live stream' : 'No stream connected';
+  const liveTitle = (typeof ytStatus !== 'undefined' && ytStatus && ytStatus.stream && ytStatus.stream.title) || 'TradeifyTV live stream';
+  if (title) title.textContent = streamVideoId ? liveTitle : 'No stream connected';
 }
 
 // VOD link for "right now" on the connected stream, or null if nothing is connected
@@ -4941,6 +5030,7 @@ function applyRoleUI() {
   renderBannedPanel();
   renderAccessList();
   renderSendAs();
+  renderYtSettings();
   renderHelp();
   updateModLogCount();
   updateViewAsBanner();
@@ -5043,6 +5133,15 @@ function updateViewAsBanner() {
   };
   const params = new URLSearchParams(location.search);
   const loginErr = params.get('login_error');
+  // Result of connecting the YouTube channel (shown once the dashboard loads)
+  const YT_ERRORS = {
+    forbidden: "Only admins can connect the YouTube channel.",
+    no_refresh: "Google didn't grant lasting access. Try Connect again and allow access on every screen.",
+    failed: 'Connecting YouTube failed: ' + (params.get('detail') || 'unknown error'),
+  };
+  const ytNotice = params.get('yt') === 'connected' ? ['YouTube channel connected. Chat Control will now find the live stream and read chat.', 'info']
+    : params.get('yt_error') ? [YT_ERRORS[params.get('yt_error')] || YT_ERRORS.failed, 'error'] : null;
+  if (params.get('yt') || params.get('yt_error')) history.replaceState(null, '', location.pathname);
   if (loginErr) {
     const err = document.getElementById('loginError');
     err.textContent = (LOGIN_ERRORS[loginErr] || LOGIN_ERRORS.google)(params.get('email'));
@@ -5092,6 +5191,8 @@ function updateViewAsBanner() {
         applyRoleUI();
         loadAccessFromServer();
         syncState(true); // load the saved mod log, notes, bans, polls and settings
+        syncChat();       // live chat + YouTube connection status
+        if (ytNotice) showToast(ytNotice[0], ytNotice[1]);
       });
   }
 })();

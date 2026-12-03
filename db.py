@@ -52,7 +52,35 @@ CREATE TABLE IF NOT EXISTS poll_history (
   options TEXT NOT NULL, by_name TEXT, created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER);
+-- Live chat messages read from YouTube. seq increases on every insert or status change,
+-- so dashboards can ask for "everything after seq N".
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id TEXT PRIMARY KEY, seq INTEGER NOT NULL, live_chat_id TEXT, channel_id TEXT, name TEXT,
+  avatar_url TEXT, text TEXT, type TEXT, published_at INTEGER,
+  is_mod INTEGER DEFAULT 0, is_owner INTEGER DEFAULT 0, is_member INTEGER DEFAULT 0,
+  status TEXT DEFAULT 'normal', timeout_end INTEGER
+);
+CREATE INDEX IF NOT EXISTS chat_seq ON chat_messages(seq);
+CREATE INDEX IF NOT EXISTS chat_channel ON chat_messages(channel_id);
+-- When each viewer's channel was created (for the new-account badge)
+CREATE TABLE IF NOT EXISTS channel_info (channel_id TEXT PRIMARY KEY, created_at INTEGER, fetched_at INTEGER);
+CREATE TABLE IF NOT EXISTS review_queue (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, channel_id TEXT, name TEXT, avatar_url TEXT,
+  word TEXT, msg TEXT, message_id TEXT, before TEXT, after TEXT, created_at INTEGER NOT NULL,
+  status TEXT DEFAULT 'open'
+);
+-- YouTube channel login and current stream (key/value)
+CREATE TABLE IF NOT EXISTS yt (key TEXT PRIMARY KEY, value TEXT);
+-- YouTube API units used per day (Pacific time, matching Google's daily reset)
+CREATE TABLE IF NOT EXISTS quota (day TEXT PRIMARY KEY, units INTEGER NOT NULL);
 """
+
+# Columns added after the first release; added to existing databases on startup
+MIGRATIONS = [
+    ("bans", "yt_pending", "INTEGER DEFAULT 0"),
+    ("mods", "yt_mod_id", "TEXT"),
+    ("mods", "yt_pending", "INTEGER DEFAULT 0"),
+]
 
 # Starting poll templates on a brand-new database (no fake history or stats)
 DEFAULT_TEMPLATES = [
@@ -79,6 +107,11 @@ class DB:
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("PRAGMA foreign_keys=ON")
         self.conn.executescript(SCHEMA)
+        for table, col, decl in MIGRATIONS:
+            cols = [r[1] for r in self.conn.execute(f"PRAGMA table_info({table})")]
+            if col not in cols:
+                self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+        self.conn.commit()
         if new_file:
             os.chmod(self.path, 0o600)
         with self.lock, self.conn:
@@ -120,6 +153,23 @@ class DB:
             result = fn(self.conn)
             self.conn.execute("UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key='version'")
             return result
+
+    def next_seq(self, conn):
+        row = conn.execute("SELECT value FROM meta WHERE key='chat_seq'").fetchone()
+        n = int(row[0]) + 1 if row else 1
+        conn.execute("INSERT INTO meta (key, value) VALUES ('chat_seq', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(n),))
+        return n
+
+    def yt_get(self, key, default=None):
+        row = self.one("SELECT value FROM yt WHERE key=?", (key,))
+        return json.loads(row["value"]) if row else default
+
+    def yt_set(self, conn, key, value):
+        if value is None:
+            conn.execute("DELETE FROM yt WHERE key=?", (key,))
+        else:
+            conn.execute("INSERT INTO yt (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                         (key, json.dumps(value)))
 
     def version(self):
         return int(self.one("SELECT value FROM meta WHERE key='version'")["value"])

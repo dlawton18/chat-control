@@ -25,7 +25,11 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import FileResponse, JSONResponse, RedirectResponse
 from starlette.routing import Route
 
+import asyncio
+import contextlib
+
 from db import DB, now_ms
+from youtube import SCOPE as YT_SCOPE, YouTube, YouTubeError
 
 try:
     from dotenv import load_dotenv
@@ -70,7 +74,8 @@ def load_permissions():
               "mods.removeFromProfile", "mods.manage", "bans.manage", "hof.view", "hof.edit", "polls.end",
               "polls.runTemplate", "polls.runNew", "polls.viewTemplates", "polls.recent", "polls.createTemplate",
               "polls.editTemplate", "polls.deleteTemplate", "settings.words", "settings.newAcct", "settings.spam",
-              "access.view", "access.edit", "modlog.view"]
+              "access.view", "access.edit", "modlog.view", "youtube.connect", "chat.view", "queue.view", "queue.act",
+              "send.channel", "settings.stream"]
     missing = [k for k in needed if k not in perms]
     if missing:
         raise RuntimeError("Permission list in index.html is missing: " + ", ".join(missing))
@@ -79,6 +84,16 @@ def load_permissions():
 
 PERMS = load_permissions()
 db = DB(DATA_DIR / "chatcontrol.db", legacy_access_json=DATA_DIR / "access.json")
+yt = YouTube(db, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET)
+
+
+async def yt_do(fn, *args):
+    """Run a (blocking) YouTube call in a worker thread."""
+    return await run_in_threadpool(fn, *args)
+
+
+def yt_error(e):
+    return err(str(e), 502)
 
 
 def has(user, *keys):
@@ -218,14 +233,48 @@ async def auth_login(request):
     return RedirectResponse(GOOGLE_AUTH_URL + "?" + params, status_code=303)
 
 
+async def auth_youtube(request):
+    """Admin connects the TradeifyTV channel (asks Google for YouTube access that lasts)."""
+    user = current_user(request)
+    if not user or not has(user, "youtube.connect"):
+        return RedirectResponse("/?yt_error=forbidden", status_code=303)
+    state = secrets.token_urlsafe(24)
+    request.session["oauth_state"] = state
+    request.session["oauth_purpose"] = "youtube"
+    params = urllib.parse.urlencode({
+        "client_id": GOOGLE_CLIENT_ID, "redirect_uri": REDIRECT_URI, "response_type": "code",
+        "scope": YT_SCOPE, "state": state, "access_type": "offline", "prompt": "consent select_account",
+    })
+    return RedirectResponse(GOOGLE_AUTH_URL + "?" + params, status_code=303)
+
+
+async def youtube_callback(request, code):
+    user = current_user(request)
+    if not user or not has(user, "youtube.connect"):
+        return RedirectResponse("/?yt_error=forbidden", status_code=303)
+    try:
+        tokens = await yt_do(yt.exchange_code, code, REDIRECT_URI)
+        if not tokens.get("refresh_token"):
+            return RedirectResponse("/?yt_error=no_refresh", status_code=303)
+        channel = await yt_do(yt.my_channel, tokens["access_token"])
+        await yt_do(yt.save_login, tokens, user, channel)
+    except YouTubeError as e:
+        print("YouTube connect failed:", e)
+        return RedirectResponse("/?" + urllib.parse.urlencode({"yt_error": "failed", "detail": str(e)[:200]}), status_code=303)
+    return RedirectResponse("/?yt=connected", status_code=303)
+
+
 async def auth_callback(request):
     expected = request.session.pop("oauth_state", None)
+    purpose = request.session.pop("oauth_purpose", None)
     state = request.query_params.get("state")
     code = request.query_params.get("code")
     if request.query_params.get("error"):
         return RedirectResponse("/?login_error=cancelled", status_code=303)
     if not expected or not state or not secrets.compare_digest(expected, state) or not code:
         return RedirectResponse("/?login_error=expired", status_code=303)
+    if purpose == "youtube":
+        return await youtube_callback(request, code)
     try:
         profile = await run_in_threadpool(google_exchange_code, code)
     except (urllib.error.URLError, KeyError, ValueError, TimeoutError) as e:
@@ -358,6 +407,11 @@ async def api_state(request):
         state["pollHistory"] = [{"id": r["id"], "q": r["question"], "options": json.loads(r["options"]), "at": r["created_at"]}
                                 for r in db.q("SELECT * FROM poll_history ORDER BY created_at DESC LIMIT 20")]
     state["settings"] = {r["key"]: json.loads(r["value"]) for r in db.q("SELECT key, value FROM settings")}
+    if has(user, "queue.view"):
+        state["queue"] = [{"id": r["id"], "type": r["type"], "channelId": r["channel_id"], "name": r["name"],
+                           "avatarUrl": r["avatar_url"], "word": r["word"], "msg": r["msg"], "messageId": r["message_id"],
+                           "before": json.loads(r["before"] or "[]"), "after": json.loads(r["after"] or "[]"), "at": r["created_at"]}
+                          for r in db.q("SELECT * FROM review_queue WHERE status='open' ORDER BY created_at DESC LIMIT 500")]
     return JSONResponse(state)
 
 
@@ -382,17 +436,47 @@ async def api_actions(request):
     if strike and not has(user, "chat.strike"):
         return forbidden("You don't have permission to issue strikes.")
     label = {"timeout": "Timeout " + s(data, "duration", 30, "10 min"), "delete": "Delete", "ban": "Banned"}[kind]
+    message_id = s(data, "messageId", 200)
+    seconds = data.get("durationSeconds")
+
+    # Do it on YouTube first; only record it if YouTube accepted it
+    ban_id, pending = None, False
+    try:
+        if kind == "delete":
+            if not message_id:
+                return err("Missing message.", 400)
+            await yt_do(yt.delete_message, message_id)
+        elif kind == "timeout":
+            if not isinstance(seconds, int) or not 10 <= seconds <= 7 * 86400:
+                return err("Pick a timeout length.", 400)
+            await yt_do(yt.ban, channel_id, seconds)
+        else:
+            if yt.connected() and yt.live_chat_id():
+                ban_id = await yt_do(yt.ban, channel_id)
+            else:
+                pending = True  # sent to YouTube as soon as a stream is live
+    except YouTubeError as ex:
+        return yt_error(ex)
 
     def write(conn):
         DB.log(conn, "mod", label, user, channel_id, name, reason, s(data, "notes", 2000), s(data, "msg", 1000),
                strike, s(data, "blacklistWord", 100) or None, url_or_none(data, "vodUrl"), s(data, "vodTime", 20) or None)
-        if kind == "ban":
-            conn.execute("""INSERT INTO bans (channel_id, name, reason, by_name, by_email, created_at) VALUES (?,?,?,?,?,?)
-                            ON CONFLICT(channel_id) DO UPDATE SET name=excluded.name, reason=excluded.reason,
-                            by_name=excluded.by_name, by_email=excluded.by_email, created_at=excluded.created_at""",
-                         (channel_id, name, reason, user["name"], user["email"], now_ms()))
+        if kind == "delete":
+            yt.set_message_status(conn, message_id, "deleted")
+        elif kind == "timeout":
+            yt.set_channel_status(conn, channel_id, "timed_out", now_ms() + seconds * 1000)
+        else:
+            conn.execute("""INSERT INTO bans (channel_id, name, reason, by_name, by_email, created_at, yt_ban_id, yt_pending)
+                            VALUES (?,?,?,?,?,?,?,?)
+                            ON CONFLICT(channel_id) DO UPDATE SET name=excluded.name, reason=excluded.reason, by_name=excluded.by_name,
+                            by_email=excluded.by_email, created_at=excluded.created_at, yt_ban_id=excluded.yt_ban_id,
+                            yt_pending=excluded.yt_pending""",
+                         (channel_id, name, reason, user["name"], user["email"], now_ms(), ban_id, 1 if pending else 0))
+            yt.set_channel_status(conn, channel_id, "banned")
+        if isinstance(data.get("queueId"), int):
+            conn.execute("UPDATE review_queue SET status='done' WHERE id=?", (data["queueId"],))
     db.write(write)
-    return saved()
+    return JSONResponse({"ok": True, "version": db.version(), "pending": pending})
 
 
 async def api_unban(request):
@@ -403,10 +487,22 @@ async def api_unban(request):
     channel_id = s(data, "channelId", 100)
     if not channel_id:
         return err("Missing channel.", 400)
+    row = db.one("SELECT * FROM bans WHERE channel_id=?", (channel_id,))
+    if not row:
+        if db.one("SELECT 1 AS x FROM chat_messages WHERE channel_id=? AND status='banned'", (channel_id,)):
+            return err("This ban was made in YouTube directly, so Chat Control doesn't have its ban ID. Lift it in YouTube Studio.", 409)
+        return err("That channel isn't banned.", 404)
+    # Lift it on YouTube using this channel's own ban ID; report success only if YouTube confirms
+    if row["yt_ban_id"]:
+        try:
+            await yt_do(yt.unban, row["yt_ban_id"])
+        except YouTubeError as ex:
+            return yt_error(ex)
 
     def write(conn):
         conn.execute("DELETE FROM bans WHERE channel_id=?", (channel_id,))
-        DB.log(conn, "mod", "Unbanned", user, channel_id, s(data, "name", 100), "Unbanned by moderator", s(data, "notes", 2000))
+        yt.set_channel_status(conn, channel_id, "normal")
+        DB.log(conn, "mod", "Unbanned", user, channel_id, s(data, "name", 100) or row["name"], "Unbanned by moderator", s(data, "notes", 2000))
     db.write(write)
     return saved()
 
@@ -419,15 +515,29 @@ async def api_bans(request):
     channel_id, name = s(data, "channelId", 100), s(data, "name", 100)
     if not channel_id:
         return err("Missing channel.", 400)
+    ban_id, pending = None, True
+    try:
+        if yt.connected():
+            channel_id, real_name = await yt_do(yt.resolve_channel, channel_id)
+            name = real_name or name
+            if yt.live_chat_id():
+                ban_id = await yt_do(yt.ban, channel_id)
+                pending = False
+        elif channel_id.startswith("handle:"):
+            return err("Connect the YouTube channel first so @name links can be looked up.", 409)
+    except YouTubeError as ex:
+        return yt_error(ex)
     if db.one("SELECT 1 AS x FROM bans WHERE channel_id=?", (channel_id,)):
         return err(name + " is already banned.", 409)
 
     def write(conn):
-        conn.execute("INSERT INTO bans (channel_id, name, reason, by_name, by_email, created_at) VALUES (?,?,?,?,?,?)",
-                     (channel_id, name, "Added from the Banned Users panel", user["name"], user["email"], now_ms()))
+        conn.execute("""INSERT INTO bans (channel_id, name, reason, by_name, by_email, created_at, yt_ban_id, yt_pending)
+                        VALUES (?,?,?,?,?,?,?,?)""",
+                     (channel_id, name, "Added from the Banned Users panel", user["name"], user["email"], now_ms(), ban_id, 1 if pending else 0))
+        yt.set_channel_status(conn, channel_id, "banned")
         DB.log(conn, "mod", "Banned", user, channel_id, name, "Added from the Banned Users panel")
     db.write(write)
-    return saved()
+    return JSONResponse({"ok": True, "version": db.version(), "pending": pending})
 
 
 async def api_mods(request):
@@ -439,15 +549,29 @@ async def api_mods(request):
         channel_id, name = s(data, "channelId", 100), s(data, "name", 100)
         if not channel_id:
             return err("Missing channel.", 400)
+        mod_id, pending = None, True
+        try:
+            if yt.connected():
+                channel_id, real_name = await yt_do(yt.resolve_channel, channel_id)
+                name = real_name or name
+                if db.one("SELECT 1 AS x FROM mods WHERE channel_id=?", (channel_id,)):
+                    return err(name + " is already a mod.", 409)
+                if yt.live_chat_id():
+                    mod_id = await yt_do(yt.add_moderator, channel_id)
+                    pending = False
+            elif channel_id.startswith("handle:"):
+                return err("Connect the YouTube channel first so @name links can be looked up.", 409)
+        except YouTubeError as ex:
+            return yt_error(ex)
         if db.one("SELECT 1 AS x FROM mods WHERE channel_id=?", (channel_id,)):
             return err(name + " is already a mod.", 409)
 
         def write(conn):
-            conn.execute("INSERT INTO mods (channel_id, name, by_name, created_at) VALUES (?,?,?,?)",
-                         (channel_id, name, user["name"], now_ms()))
+            conn.execute("INSERT INTO mods (channel_id, name, by_name, created_at, yt_mod_id, yt_pending) VALUES (?,?,?,?,?,?)",
+                         (channel_id, name, user["name"], now_ms(), mod_id, 1 if pending else 0))
             DB.log(conn, "admin", "Added as Mod", user, channel_id, name, notes=s(data, "via", 60))
         db.write(write)
-        return saved()
+        return JSONResponse({"ok": True, "version": db.version(), "pending": pending})
     return err("Method not allowed.", 405)
 
 
@@ -459,6 +583,11 @@ async def api_mods_one(request):
     row = db.one("SELECT * FROM mods WHERE channel_id=?", (channel_id,))
     if not row:
         return err("Not a mod.", 404)
+    if row["yt_mod_id"]:
+        try:
+            await yt_do(yt.remove_moderator, row["yt_mod_id"])
+        except YouTubeError as ex:
+            return yt_error(ex)
 
     def write(conn):
         conn.execute("DELETE FROM mods WHERE channel_id=?", (channel_id,))
@@ -643,6 +772,99 @@ async def api_settings(request):
     return saved()
 
 
+# ---- YouTube connection, stream and live chat ----
+async def api_yt_status(request):
+    _, e = await guard(request, write=False)
+    return e or JSONResponse(yt.status())
+
+
+async def api_yt_disconnect(request):
+    user, e = await guard(request, "youtube.connect")
+    if e:
+        return e
+    await yt_do(yt.disconnect, user)
+    return JSONResponse(yt.status())
+
+
+async def api_yt_stream(request):
+    user, e = await guard(request, "settings.stream")
+    if e:
+        return e
+    data = await body_json(request)
+    if not yt.connected():
+        return err("Connect the YouTube channel first (Settings → YouTube).", 409)
+    try:
+        if data.get("stop"):
+            await yt_do(yt.set_stream, None, None)
+        elif "autoFind" in data:
+            db.write(lambda c: db.yt_set(c, "auto_find", bool(data["autoFind"])))
+        elif data.get("find"):
+            found = await yt_do(yt.find_live, user)
+            if not found:
+                return err("No live stream found on the channel right now.", 404)
+        else:
+            await yt_do(yt.connect_video, s(data, "url", 500), user)
+    except YouTubeError as ex:
+        return yt_error(ex)
+    return JSONResponse(yt.status())
+
+
+def chat_row(r):
+    created = r["created_at"]
+    return {"id": r["id"], "seq": r["seq"], "channelId": r["channel_id"], "name": r["name"], "avatarUrl": r["avatar_url"],
+            "text": r["text"], "type": r["type"], "ts": r["published_at"], "status": r["status"], "timeoutEnd": r["timeout_end"],
+            "isMod": bool(r["is_mod"]), "isOwner": bool(r["is_owner"]), "isMember": bool(r["is_member"]),
+            "acctAge": int((now_ms() - created) / 86400000) if created else None}
+
+
+async def api_chat(request):
+    _, e = await guard(request, "chat.view", write=False)
+    if e:
+        return e
+    try:
+        after = int(request.query_params.get("after", "0"))
+    except ValueError:
+        after = 0
+    stream = db.yt_get("stream")
+    chat_id = stream.get("liveChatId") if stream else None
+    rows = db.q("""SELECT m.*, c.created_at FROM chat_messages m LEFT JOIN channel_info c ON c.channel_id = m.channel_id
+                   WHERE m.seq > ? AND m.live_chat_id = ? ORDER BY m.seq LIMIT 1000""", (after, chat_id)) if chat_id else []
+    top = db.one("SELECT value FROM meta WHERE key='chat_seq'")
+    return JSONResponse({"messages": [chat_row(r) for r in rows], "seq": int(top["value"]) if top else 0,
+                         "liveChatId": chat_id, "status": yt.status()})
+
+
+async def api_chat_send(request):
+    user, e = await guard(request, "send.own", "send.channel")
+    if e:
+        return e
+    data = await body_json(request)
+    text = s(data, "text", 200)
+    if not text:
+        return err("Type a message first.", 400)
+    if not data.get("asChannel"):
+        return err("Posting as your own YouTube account isn't set up yet. Use the TradeifyTV channel for now.", 409)
+    if not has(user, "send.channel"):
+        return forbidden("You can't post as the TradeifyTV channel.")
+    try:
+        await yt_do(yt.send_message, text)
+    except YouTubeError as ex:
+        return yt_error(ex)
+    return saved()
+
+
+async def api_queue_dismiss(request):
+    user, e = await guard(request, "queue.act")
+    if e:
+        return e
+    qid = request.path_params["id"]
+
+    def write(conn):
+        conn.execute("UPDATE review_queue SET status='dismissed' WHERE id=?", (qid,))
+    db.write(write)
+    return saved()
+
+
 routes = [
     Route("/", root),
     Route("/health", health),
@@ -667,9 +889,25 @@ routes = [
     Route("/api/templates/{id:int}", api_templates_one, methods=["PUT", "DELETE"]),
     Route("/api/polls/history", api_poll_history, methods=["POST"]),
     Route("/api/settings/{key}", api_settings, methods=["PUT"]),
+    Route("/auth/youtube", auth_youtube),
+    Route("/api/yt/status", api_yt_status),
+    Route("/api/yt/disconnect", api_yt_disconnect, methods=["POST"]),
+    Route("/api/yt/stream", api_yt_stream, methods=["POST"]),
+    Route("/api/chat", api_chat),
+    Route("/api/chat/send", api_chat_send, methods=["POST"]),
+    Route("/api/queue/{id:int}/dismiss", api_queue_dismiss, methods=["POST"]),
 ]
 
-app = Starlette(routes=routes, middleware=[
+
+@contextlib.asynccontextmanager
+async def lifespan(app):
+    task = asyncio.create_task(yt.run(run_in_threadpool))  # reads live chat in the background
+    try:
+        yield
+    finally:
+        task.cancel()
+
+app = Starlette(routes=routes, lifespan=lifespan, middleware=[
     Middleware(SessionMiddleware, secret_key=SESSION_SECRET, session_cookie="cc_session",
                max_age=SESSION_DAYS * 24 * 60 * 60, same_site="lax", https_only=BASE_URL.startswith("https://")),
 ])
